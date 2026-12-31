@@ -241,7 +241,12 @@ const MobileNavDrawer = ({
                         </div>
 
                         <nav aria-label="Mobile menu sections" className="flex flex-col gap-1.5">
-                            {ITEMS.filter((item) => !item.toggleKey || (siteConfig.sections ? siteConfig.sections[item.toggleKey] : true)).map((item) => {
+                            {ITEMS.filter((item) => {
+                                if (item.sectionId === "contact") {
+                                    return siteConfig.sections?.liveChat !== false;
+                                }
+                                return !item.toggleKey || (siteConfig.sections ? siteConfig.sections[item.toggleKey] : true);
+                            }).map((item) => {
                                 const isActive = activeSection === item.sectionId;
                                 const dynamicHint =
                                     item.sectionId === "projects"

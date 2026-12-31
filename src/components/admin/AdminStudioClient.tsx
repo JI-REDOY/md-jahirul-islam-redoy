@@ -1923,7 +1923,7 @@ export default function AdminStudioClient({
                                                     Auto-save Live
                                                 </span>
                                             </div>
-                                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+                                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
                                                 {(
                                                     [
                                                         ["projects", "Projects"],
@@ -1932,6 +1932,7 @@ export default function AdminStudioClient({
                                                         ["about", "About"],
                                                         ["contact", "Contact"],
                                                         ["liveClock", "Live Clock"],
+                                                        ["liveChat", "Live Chat"],
                                                         ["engineerCat", "Hero Cat"],
                                                     ] as const
                                                 ).map(([key, label]) => {
@@ -1955,6 +1956,7 @@ export default function AdminStudioClient({
                                                                         about: siteConfig.sections?.about ?? true,
                                                                         contact: siteConfig.sections?.contact ?? true,
                                                                         liveClock: siteConfig.sections?.liveClock ?? true,
+                                                                        liveChat: siteConfig.sections?.liveChat ?? true,
                                                                         engineerCat: siteConfig.sections?.engineerCat ?? true,
                                                                         catSleep: siteConfig.sections?.catSleep ?? true,
                                                                         catGreet: siteConfig.sections?.catGreet ?? true,
@@ -2059,6 +2061,7 @@ export default function AdminStudioClient({
                                                                             about: siteConfig.sections?.about ?? true,
                                                                             contact: siteConfig.sections?.contact ?? true,
                                                                             liveClock: siteConfig.sections?.liveClock ?? true,
+                                                                            liveChat: siteConfig.sections?.liveChat ?? true,
                                                                             engineerCat: siteConfig.sections?.engineerCat ?? true,
                                                                             catSleep: siteConfig.sections?.catSleep ?? true,
                                                                             catGreet: siteConfig.sections?.catGreet ?? true,

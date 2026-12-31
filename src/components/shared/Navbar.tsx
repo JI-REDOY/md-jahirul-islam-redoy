@@ -82,6 +82,7 @@ const Navbar = () => {
     }, [navLinks]);
 
     const showLiveClock = siteConfig.sections ? siteConfig.sections.liveClock : true;
+    const showLiveChat = siteConfig.sections?.liveChat !== false;
     const { mode, color, setColor } = useTheme();
     const logo =
         mode === "dark"
@@ -487,48 +488,43 @@ const Navbar = () => {
                                 <ModeToggle variant="hud" />
                             </div>
 
-                            <button
-                                type="button"
-                                onClick={(e) => dispatchOpenLiveChat(e.currentTarget)}
-                                data-cursor-tag="CHAT ↗"
-                                aria-label="Open live chat with Redoy — open now"
-                                title="Open now · Click to chat live with Redoy"
-                                className="live-chat-jelly-btn relative hidden h-9 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-3.5 font-heading text-[11px] font-bold uppercase tracking-[0.09em] transition-transform duration-150 hover:scale-[1.05] active:scale-[0.96] lg:inline-flex xl:px-4"
-                                style={{
-                                    backgroundColor: "var(--accent)",
-                                    color: "var(--accent-fg)",
-                                    boxShadow:
-                                        "0 8px 20px -10px color-mix(in srgb, var(--accent) 65%, transparent)",
-                                }}
-                            >
-                                {/* Subtle live progress shimmer sweep along pill */}
-                                <span
-                                    aria-hidden="true"
-                                    className="live-chat-sweep-bar pointer-events-none absolute inset-y-0 left-0 w-1/2"
+                            {showLiveChat && (
+                                <button
+                                    type="button"
+                                    onClick={(e) => dispatchOpenLiveChat(e.currentTarget)}
+                                    data-cursor-tag="CHAT ↗"
+                                    aria-label="Open live chat with Redoy"
+                                    title="Open now · Click to chat live with Redoy"
+                                    className="live-chat-jelly-btn relative hidden h-9 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-3.5 font-heading text-[11px] font-bold uppercase tracking-[0.09em] transition-transform duration-150 hover:scale-[1.05] active:scale-[0.96] lg:inline-flex xl:px-4"
                                     style={{
-                                        background:
-                                            "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)",
+                                        backgroundColor: "var(--accent)",
+                                        color: "var(--accent-fg)",
+                                        boxShadow:
+                                            "0 8px 20px -10px color-mix(in srgb, var(--accent) 65%, transparent)",
                                     }}
-                                />
-                                {/* Bottom hairline live progress track */}
-                                <span
-                                    aria-hidden="true"
-                                    className="pointer-events-none absolute inset-x-3 bottom-[2px] h-[1.5px] overflow-hidden rounded-full bg-black/15"
                                 >
-                                    <span className="live-chat-sweep-bar block h-full w-1/2 rounded-full bg-emerald-300/90" />
-                                </span>
-                                <span className="relative z-10 flex h-2 w-2 shrink-0" aria-hidden="true">
-                                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-90" />
+                                    {/* Subtle live progress shimmer sweep along pill */}
                                     <span
-                                        className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400"
-                                        style={{ boxShadow: "0 0 0 1.5px rgba(0,0,0,0.3)" }}
+                                        aria-hidden="true"
+                                        className="live-chat-sweep-bar pointer-events-none absolute inset-y-0 left-0 w-1/2"
+                                        style={{
+                                            background:
+                                                "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)",
+                                        }}
                                     />
-                                </span>
-                                <span className="relative z-10">Live Chat</span>
-                                <span className="relative z-10 rounded-full bg-black/20 px-1.5 py-[1px] font-mono-code text-[8px] font-bold tracking-[0.1em]">
-                                    OPEN
-                                </span>
-                            </button>
+                                    {/* Bottom hairline live progress track */}
+                                    <span
+                                        aria-hidden="true"
+                                        className="pointer-events-none absolute inset-x-3 bottom-[2px] h-[1.5px] overflow-hidden rounded-full bg-black/15"
+                                    >
+                                        <span className="live-chat-sweep-bar block h-full w-1/2 rounded-full bg-white/75" />
+                                    </span>
+                                    <span className="relative z-10">Live Chat</span>
+                                    <span className="relative z-10 rounded-full bg-black/20 px-1.5 py-[1px] font-mono-code text-[8px] font-bold tracking-[0.1em]">
+                                        OPEN
+                                    </span>
+                                </button>
+                            )}
 
                             {/* Mobile Controls */}
                             <div className="flex items-center gap-2 lg:hidden">

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { COLLECTIONS, getDb, isDbConfigured } from "@/lib/db";
+import { getPortfolioBundleLive } from "@/lib/portfolio-data";
 import { getClientMeta } from "@/lib/auth";
 import { sendLiveChatAlert } from "@/lib/telegram";
 import {
@@ -16,6 +17,14 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
             { error: "Live chat database is temporarily unavailable. Please email directly." },
             { status: 503 }
+        );
+    }
+
+    const bundle = await getPortfolioBundleLive();
+    if (bundle.siteConfig.sections?.liveChat === false) {
+        return NextResponse.json(
+            { error: "Live chat is currently turned off. Please send an email instead." },
+            { status: 403 }
         );
     }
 

@@ -53,7 +53,8 @@ function persistSession(s: SavedSession | null) {
 }
 
 export default function LiveChatDrawer() {
-    const { aboutData } = usePortfolio();
+    const { aboutData, siteConfig } = usePortfolio();
+    const liveChatEnabled = siteConfig.sections?.liveChat !== false;
     const { mode } = useTheme();
     const isLight = mode === "light";
     const emerald = isLight ? "#047857" : "#34D399";
@@ -327,7 +328,7 @@ export default function LiveChatDrawer() {
         setError(null);
     };
 
-    if (!hydrated) return null;
+    if (!hydrated || !liveChatEnabled) return null;
 
     return (
         <div

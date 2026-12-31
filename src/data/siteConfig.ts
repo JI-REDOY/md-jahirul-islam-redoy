@@ -52,6 +52,7 @@ export interface SiteConfig {
         about: boolean;
         contact: boolean;
         liveClock: boolean;
+        liveChat?: boolean;
         engineerCat?: boolean;
         catSleep?: boolean;
         catGreet?: boolean;
@@ -143,6 +144,7 @@ export const siteConfig: SiteConfig = {
         about: true,
         contact: true,
         liveClock: true,
+        liveChat: true,
         engineerCat: true,
         catSleep: true,
         catGreet: true,
