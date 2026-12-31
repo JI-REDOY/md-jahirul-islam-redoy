@@ -26,14 +26,15 @@ export async function GET() {
 
     const md = `# ${siteConfig.brand.fullName} (${siteConfig.brand.first} ${siteConfig.brand.last})
 
-> Official portfolio of ${siteConfig.brand.fullName}, a Full Stack Web Developer based in ${siteConfig.profile.locationLabel}, specializing in Next.js, React, TypeScript, Node.js, and MongoDB.
+> Official Frontend & Full Stack developer portfolio of ${siteConfig.brand.fullName}, based in ${siteConfig.profile.locationLabel}, specializing in Next.js, React, TypeScript, Node.js, and MongoDB.
 
 - Website: ${base}/
 - Portrait (1:1): ${base}/md-jahirul-islam-redoy.jpg
 - Portrait (4:3): ${base}/md-jahirul-islam-redoy-4x3.jpg
 - Social Preview: ${base}/og-image.png
 - Resume (PDF): ${base}${siteConfig.profile.resumeUrl.startsWith("/") ? siteConfig.profile.resumeUrl : `/${siteConfig.profile.resumeUrl}`}
-- Alternate Name Spellings: JI REDOY, Jahirul Islam Redoy, Md Jahirul Islam Redoy, MD Zahirul Islam Redoy, Jahirul Islam Hridoy, Jahirul Islam Ridoy
+- Alternate Name Spellings (SEO entity aliases): JI REDOY, Jahirul Islam, MD Jahirul Islam, Jahirul Islam Redoy, Md Jahirul Islam Redoy, Zahirul Islam, Zahirul Islam Redoy, MD Zahirul Islam Redoy, Jahirul Islam Hridoy, Jahirul Islam Ridoy, Zahirul Islam Hridoy, Zahirul Islam Ridoy, Redoy, Ridoy, Hridoy, Zahirul
+- Specialties: Frontend Developer, Full Stack Web Developer, Next.js Developer, React Developer, Developer Portfolio Bangladesh
 - Location: ${siteConfig.profile.locationLabel}
 - Availability: ${siteConfig.profile.availabilityText}
 - Email: ${siteConfig.profile.email}

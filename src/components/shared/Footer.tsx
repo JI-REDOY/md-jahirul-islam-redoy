@@ -354,6 +354,10 @@ const Footer = () => {
                             <ul className="flex flex-col gap-1.5">
                                 {contactLinks.map((ch) => {
                                     const external = ch.url.startsWith("http");
+                                    const isSocialIdentity =
+                                        ch.platform === "github" ||
+                                        ch.platform === "linkedin" ||
+                                        ch.platform === "facebook";
                                     return (
                                         <li key={ch.id} className="min-w-0">
                                             <a
@@ -365,7 +369,9 @@ const Footer = () => {
                                                 }
                                                 rel={
                                                     external
-                                                        ? "noreferrer"
+                                                        ? isSocialIdentity
+                                                            ? "me noopener noreferrer"
+                                                            : "noopener noreferrer"
                                                         : undefined
                                                 }
                                                 className="group flex w-full items-center justify-between gap-2 text-[12.5px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"

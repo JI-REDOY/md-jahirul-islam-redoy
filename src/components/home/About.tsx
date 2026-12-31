@@ -798,7 +798,15 @@ const About = () => {
                                     <a
                                         href={ch.url}
                                         target={isExternal ? "_blank" : undefined}
-                                        rel={isExternal ? "noreferrer" : undefined}
+                                        rel={
+                                            isExternal
+                                                ? ch.platform === "github" ||
+                                                  ch.platform === "linkedin" ||
+                                                  ch.platform === "facebook"
+                                                    ? "me noopener noreferrer"
+                                                    : "noopener noreferrer"
+                                                : undefined
+                                        }
                                         className="flex min-w-0 flex-1 flex-col items-start gap-1 lg:w-full lg:gap-1.5"
                                     >
                                         <span className="flex w-full items-center gap-2">
@@ -851,7 +859,15 @@ const About = () => {
                                         <a
                                             href={ch.url}
                                             target={isExternal ? "_blank" : undefined}
-                                            rel={isExternal ? "noreferrer" : undefined}
+                                            rel={
+                                                isExternal
+                                                    ? ch.platform === "github" ||
+                                                      ch.platform === "linkedin" ||
+                                                      ch.platform === "facebook"
+                                                        ? "me noopener noreferrer"
+                                                        : "noopener noreferrer"
+                                                    : undefined
+                                            }
                                             aria-label={`${ch.action} ${ch.label}`}
                                             className="flex h-7 w-7 items-center justify-center"
                                             style={{ color: isActive ? activeColor : "var(--text-secondary)" }}
