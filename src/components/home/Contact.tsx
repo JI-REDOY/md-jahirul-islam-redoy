@@ -361,13 +361,12 @@ const Contact = () => {
             aria-labelledby="contact-heading"
             className="skills-bp-grid relative flex scroll-mt-[106px] flex-col justify-center overflow-x-clip pb-9 pt-9 sm:scroll-mt-[116px] sm:pb-11 sm:pt-11 lg:min-h-[calc(100svh-142px)] lg:scroll-mt-[140px] lg:pb-4 lg:pt-4 xl:pb-6 xl:pt-5"
         >
-            {/* Quiet atmospheric accent wash — follows active theme colorway */}
+            {/* Quiet atmospheric accent wash — pure radial-gradient (zero GPU blur cost) */}
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 top-[44%] z-0 h-[380px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[130px]"
+                className="pointer-events-none absolute left-1/2 top-[44%] z-0 h-[520px] w-[960px] -translate-x-1/2 -translate-y-1/2 rounded-full"
                 style={{
-                    background: `radial-gradient(circle, var(--accent) 0%, transparent 72%)`,
-                    opacity: isLight ? 0.08 : 0.12,
+                    background: `radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) ${isLight ? 9 : 14}%, transparent) 0%, transparent 70%)`,
                 }}
             />
 

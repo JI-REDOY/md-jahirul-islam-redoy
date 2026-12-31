@@ -330,6 +330,11 @@ const AdvancedTechGlobe = ({
         return set;
     }, [edges, activeIndex]);
 
+    const connectedRef = useRef<Set<number>>(connectedIndices);
+    useEffect(() => {
+        connectedRef.current = connectedIndices;
+    }, [connectedIndices]);
+
     const connectedSkills = useMemo(
         () => Array.from(connectedIndices).map((i) => skills[i]).filter(Boolean),
         [connectedIndices, skills]
@@ -346,7 +351,12 @@ const AdvancedTechGlobe = ({
         velPitch: 0,
         targetYaw: null as number | null,
         targetPitch: null as number | null,
+        pointerId: null as number | null,
+        pointerDown: false,
         dragging: false,
+        dragStartX: 0,
+        dragStartY: 0,
+        suppressClickUntil: 0,
         hoveringNode: false,
         hoverEdgeIndex: null as number | null,
         paused: false,
@@ -562,7 +572,7 @@ const AdvancedTechGlobe = ({
             const rect = wrapper.getBoundingClientRect();
             const nw = Math.max(1, Math.round(rect.width));
             const nh = Math.max(1, Math.round(rect.height));
-            const nd = Math.min(2, window.devicePixelRatio || 1);
+            const nd = nw < 480 ? Math.min(1.5, window.devicePixelRatio || 1) : Math.min(2, window.devicePixelRatio || 1);
             if (nw === width && nh === height && nd === dpr) return false;
             width = nw;
             height = nh;
@@ -571,6 +581,8 @@ const AdvancedTechGlobe = ({
             canvas.height = Math.round(height * dpr);
             return true;
         };
+
+        const nodeCache: { op: string; z: string; pe: string }[] = [];
 
         const drawGimbalPass = (
             pass: "back" | "front",
@@ -676,10 +688,11 @@ const AdvancedTechGlobe = ({
                         }
                     }
                 } else {
+                    const isMobileDrag = width < 480;
                     st.yaw += st.velYaw;
                     st.pitch = Math.max(-0.55, Math.min(0.55, st.pitch + st.velPitch));
-                    st.velYaw *= 0.93;
-                    st.velPitch *= 0.92;
+                    st.velYaw *= isMobileDrag ? 0.955 : 0.93;
+                    st.velPitch *= isMobileDrag ? 0.945 : 0.92;
                     if (
                         !reduced &&
                         !st.paused &&
@@ -718,9 +731,13 @@ const AdvancedTechGlobe = ({
             ctx.clearRect(0, 0, width, height);
 
             const isSmall = width < 480;
+            const segs = isSmall ? 36 : SEGMENTS;
+            const arcSteps = isSmall ? 16 : 28;
             const cx = width / 2;
-            const cy = height / 2 - (isSmall ? 26 : 22);
-            const radius = Math.min(width, height) * (isSmall ? 0.31 : compact ? 0.335 : 0.35);
+            const cy = height / 2 - (isSmall ? 30 : 22);
+            const radius = isSmall
+                ? Math.min(width * 0.365, height * 0.305)
+                : Math.min(width, height) * (compact ? 0.335 : 0.35);
 
             const ortho = (v: Vec3, scaleR = radius) => ({
                 x: cx + v.x * scaleR,
@@ -802,8 +819,8 @@ const AdvancedTechGlobe = ({
                 const lon = (m / MERIDIAN_COUNT) * Math.PI;
                 ctx.beginPath();
                 let pen = false;
-                for (let s = 0; s <= SEGMENTS; s++) {
-                    const lat = (s / SEGMENTS) * Math.PI * 2;
+                for (let s = 0; s <= segs; s++) {
+                    const lat = (s / segs) * Math.PI * 2;
                     const r = rotatePoint(
                         {
                             x: Math.cos(lat) * Math.cos(lon),
@@ -883,7 +900,7 @@ const AdvancedTechGlobe = ({
                 // Recessed low-opacity emblem
                 ctx.save();
                 ctx.globalAlpha = theme.isLight ? 0.28 : 0.34;
-                if (!theme.isLight) {
+                if (!theme.isLight && !isSmall) {
                     ctx.shadowColor = rgba(theme.accent, 0.38);
                     ctx.shadowBlur = 16;
                 }
@@ -921,8 +938,8 @@ const AdvancedTechGlobe = ({
                 const lon = (m / MERIDIAN_COUNT) * Math.PI;
                 ctx.beginPath();
                 let pen = false;
-                for (let s = 0; s <= SEGMENTS; s++) {
-                    const lat = (s / SEGMENTS) * Math.PI * 2;
+                for (let s = 0; s <= segs; s++) {
+                    const lat = (s / segs) * Math.PI * 2;
                     const r = rotatePoint(
                         {
                             x: Math.cos(lat) * Math.cos(lon),
@@ -951,8 +968,8 @@ const AdvancedTechGlobe = ({
                 const lr = Math.sqrt(Math.max(0, 1 - latY * latY));
                 ctx.beginPath();
                 let pen = false;
-                for (let s = 0; s <= SEGMENTS; s++) {
-                    const a = (s / SEGMENTS) * Math.PI * 2;
+                for (let s = 0; s <= segs; s++) {
+                    const a = (s / segs) * Math.PI * 2;
                     const r = rotatePoint(
                         { x: Math.cos(a) * lr, y: latY, z: Math.sin(a) * lr },
                         st.yaw,
@@ -1021,12 +1038,11 @@ const AdvancedTechGlobe = ({
 
                 if (!isHighlighted && pA.z < -0.2 && pB.z < -0.2) return;
 
-                const steps = 32;
                 const traceArc = () => {
                     ctx.beginPath();
                     let pen = false;
-                    for (let s = 0; s <= steps; s++) {
-                        const pt = slerpVec(pA, pB, s / steps);
+                    for (let s = 0; s <= arcSteps; s++) {
+                        const pt = slerpVec(pA, pB, s / arcSteps);
                         if (pt.z < -0.05) {
                             pen = false;
                             continue;
@@ -1083,14 +1099,13 @@ const AdvancedTechGlobe = ({
                 }
             });
 
-            // Surface anchor pins beneath each tech node
+            // Surface anchor pins beneath each tech node (O(1) Set lookup!)
+            const connSet = connectedRef.current;
             rotatedSkills.forEach((r, idx) => {
                 if (r.z < -0.05) return;
                 const p = ortho(r);
                 const isActive = idx === activeIdx;
-                const isConn = edges.some(
-                    (e) => (e.a === activeIdx && e.b === idx) || (e.b === activeIdx && e.a === idx)
-                );
+                const isConn = connSet.has(idx);
                 ctx.fillStyle = isActive
                     ? rgba(theme.accent, 1)
                     : isConn
@@ -1157,23 +1172,35 @@ const AdvancedTechGlobe = ({
 
                 const depth = (r.z + 1) * 0.5;
                 const scale = isActive
-                    ? 1.07
+                    ? isSmall ? 1.04 : 1.07
                     : isHoverEdge
                       ? 1.05
-                      : (isSmall ? 0.65 : 0.72) + depth * 0.28;
+                      : (isSmall ? 0.72 : 0.72) + depth * (isSmall ? 0.24 : 0.28);
                 let opacity = isActive || isHoverEdge
                     ? 1
-                    : r.z < -0.15
-                      ? 0.08 + depth * 0.16
-                      : 0.42 + depth * 0.58;
-                if (!matchesCat && !isActive && !isHoverEdge) opacity *= 0.24;
+                    : isSmall
+                      ? r.z < -0.04
+                          ? 0
+                          : 0.45 + r.z * 0.55
+                      : r.z < -0.15
+                        ? 0.08 + depth * 0.16
+                        : 0.42 + depth * 0.58;
+                if (!matchesCat && !isActive && !isHoverEdge) opacity *= isSmall ? 0.14 : 0.24;
 
-                btn.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
-                btn.style.opacity = opacity.toFixed(3);
-                btn.style.zIndex = String(
+                btn.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(2)})`;
+                const nextOp = opacity.toFixed(2);
+                const nextZ = String(
                     isActive ? 220 : isHoverEdge ? 210 : Math.round(depth * 100)
                 );
-                btn.style.pointerEvents = r.z > -0.15 || isActive ? "auto" : "none";
+                const nextPe =
+                    isActive || (isSmall ? r.z >= -0.02 : r.z > -0.15)
+                        ? "auto"
+                        : "none";
+                const prev = nodeCache[idx];
+                if (!prev || prev.op !== nextOp) btn.style.opacity = nextOp;
+                if (!prev || prev.z !== nextZ) btn.style.zIndex = nextZ;
+                if (!prev || prev.pe !== nextPe) btn.style.pointerEvents = nextPe;
+                nodeCache[idx] = { op: nextOp, z: nextZ, pe: nextPe };
             });
         };
 
@@ -1202,36 +1229,72 @@ const AdvancedTechGlobe = ({
     }, [compact, edges, positions, skills]);
 
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-        if ((e.target as HTMLElement).closest("button")) return;
+        if ((e.target as HTMLElement).closest("[data-globe-dock]")) return;
         const st = stateRef.current;
-        st.dragging = true;
+        if (st.pointerId !== null && st.pointerId !== e.pointerId) return;
+        st.pointerId = e.pointerId;
+        st.pointerDown = true;
+        st.dragging = false;
+        st.dragStartX = e.clientX;
+        st.dragStartY = e.clientY;
         st.lastX = e.clientX;
         st.lastY = e.clientY;
-        st.targetYaw = null;
-        st.targetPitch = null;
         st.lastInteract = performance.now();
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        setIsDragging(true);
     };
 
     const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
         const st = stateRef.current;
-        if (!st.dragging) return;
+        if (!st.pointerDown || st.pointerId !== e.pointerId) return;
+
         const dx = e.clientX - st.lastX;
         const dy = e.clientY - st.lastY;
+
+        if (!st.dragging) {
+            const moved = Math.hypot(
+                e.clientX - st.dragStartX,
+                e.clientY - st.dragStartY
+            );
+            if (moved < 6) return;
+            st.dragging = true;
+            st.targetYaw = null;
+            st.targetPitch = null;
+            st.suppressClickUntil = performance.now() + 300;
+            try {
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+            } catch {
+                // pointer capture optional
+            }
+            setIsDragging(true);
+        }
+
+        const isTouch = e.pointerType === "touch";
+        const sensY = isTouch ? 0.013 : 0.0085;
+        const sensP = isTouch ? 0.01 : 0.0068;
         st.lastX = e.clientX;
         st.lastY = e.clientY;
-        st.yaw += dx * 0.008;
-        st.pitch = Math.max(-0.55, Math.min(0.55, st.pitch + dy * 0.0068));
-        st.velYaw = Math.max(-0.075, Math.min(0.075, dx * 0.005));
-        st.velPitch = Math.max(-0.055, Math.min(0.055, dy * 0.004));
+        st.yaw += dx * sensY;
+        st.pitch = Math.max(-0.55, Math.min(0.55, st.pitch + dy * sensP));
+        st.velYaw = Math.max(-0.11, Math.min(0.11, dx * (isTouch ? 0.0085 : 0.0052)));
+        st.velPitch = Math.max(-0.07, Math.min(0.07, dy * (isTouch ? 0.006 : 0.004)));
         st.lastInteract = performance.now();
     };
 
-    const handlePointerUp = () => {
-        stateRef.current.dragging = false;
-        stateRef.current.lastInteract = performance.now();
-        setIsDragging(false);
+    const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+        const st = stateRef.current;
+        if (st.pointerId !== null && st.pointerId !== e.pointerId) return;
+        if (st.dragging) {
+            st.suppressClickUntil = performance.now() + 260;
+            try {
+                e.currentTarget.releasePointerCapture?.(e.pointerId);
+            } catch {
+                // ignore
+            }
+            setIsDragging(false);
+        }
+        st.pointerId = null;
+        st.pointerDown = false;
+        st.dragging = false;
+        st.lastInteract = performance.now();
     };
 
     const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -1250,13 +1313,15 @@ const AdvancedTechGlobe = ({
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
             className={`relative w-full select-none outline-none touch-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--bg-primary)] ${
-                compact ? "h-[365px] sm:h-[405px]" : "h-[395px] sm:h-[440px] lg:h-[492px]"
+                compact ? "h-[380px] sm:h-[415px]" : "h-[430px] sm:h-[455px] lg:h-[492px]"
             } ${isDragging ? "cursor-grabbing" : "cursor-grab"}`}
+            style={{ touchAction: "none", WebkitUserSelect: "none" }}
             aria-label="Interactive 3D Tech Globe. Drag to rotate, use Left or Right arrow keys to step skills, Space to pause."
         >
             <canvas
                 ref={canvasRef}
-                className="pointer-events-none absolute inset-0 block h-full w-full"
+                className="pointer-events-none absolute inset-0 block h-full w-full touch-none"
+                style={{ touchAction: "none" }}
             />
 
             {/* Top Left Live Orbit Status Telemetry */}
@@ -1316,12 +1381,17 @@ const AdvancedTechGlobe = ({
                             }}
                             onClick={(e) => {
                                 e.stopPropagation();
+                                if (performance.now() < stateRef.current.suppressClickUntil) {
+                                    return;
+                                }
                                 onSelectSkill(skill);
                             }}
                             aria-label={`Inspect ${skill.name} (${skill.level}%)`}
                             aria-pressed={isActive}
-                            className="absolute left-0 top-0 flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition-[border-color,box-shadow] duration-150"
+                            className="absolute left-0 top-0 flex touch-none select-none items-center gap-1 rounded-full border px-2 py-0.5 transition-[border-color] duration-150 sm:gap-1.5 sm:px-2.5 sm:py-1"
                             style={{
+                                touchAction: "none",
+                                WebkitUserSelect: "none",
                                 backgroundColor: "var(--bg-card-solid)",
                                 borderColor: isActive
                                     ? "var(--accent)"
@@ -1329,8 +1399,8 @@ const AdvancedTechGlobe = ({
                                       ? "color-mix(in srgb, var(--accent) 55%, var(--border-hover))"
                                       : "var(--border-hover)",
                                 boxShadow: isActive
-                                    ? "0 0 0 1px color-mix(in srgb, var(--accent) 44%, transparent), 0 0 24px -5px var(--accent-glow)"
-                                    : "0 6px 14px -8px rgba(0,0,0,0.52)",
+                                    ? "0 0 0 1px color-mix(in srgb, var(--accent) 44%, transparent), 0 0 18px -5px var(--accent-glow)"
+                                    : "none",
                             }}
                         >
                             {path ? (
@@ -1359,7 +1429,7 @@ const AdvancedTechGlobe = ({
                                     aria-hidden="true"
                                 />
                             )}
-                            <span className="whitespace-nowrap font-heading text-[10.5px] font-bold tracking-tight text-[var(--text-primary)]">
+                            <span className="whitespace-nowrap font-heading text-[9.5px] font-bold tracking-tight text-[var(--text-primary)] sm:text-[10.5px]">
                                 {shortName}
                             </span>
                             {isActive && (
@@ -1379,12 +1449,15 @@ const AdvancedTechGlobe = ({
             </div>
 
             {/* Bottom Interactive Console Dock + Connected Geodesic Quick-Jump */}
-            <div className="pointer-events-auto absolute bottom-0 left-0 right-0 flex flex-col items-center gap-2">
-                {/* Tactile Orbit Console Controls */}
+            <div
+                data-globe-dock="true"
+                className="pointer-events-auto absolute bottom-0 left-0 right-0 flex flex-col items-center gap-2"
+            >
+                {/* Tactile Orbit Console Controls (solid on mobile -> zero live canvas blur cost!) */}
                 <div
                     role="group"
                     aria-label="Globe orbit controls"
-                    className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border-hover)] bg-[var(--bg-card-solid)]/90 p-1 backdrop-blur-md"
+                    className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border-hover)] bg-[var(--bg-card-solid)]/95 p-1 sm:backdrop-blur-sm"
                 >
                     <button
                         type="button"
@@ -1464,9 +1537,9 @@ const AdvancedTechGlobe = ({
                     </button>
                 </div>
 
-                {/* Connected geodesic links (hover spotlights exact beam!) */}
-                <div className="flex flex-wrap items-center justify-center gap-1.5">
-                    <span className="mr-0.5 hidden font-mono-code text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--text-muted)] sm:inline">
+                {/* Connected geodesic links (single crisp unclipped line on mobile!) */}
+                <div className="scrollbar-hide flex max-w-full flex-nowrap items-center justify-center gap-1 overflow-x-auto px-0.5 sm:flex-wrap sm:gap-1.5 sm:px-1">
+                    <span className="mr-0.5 hidden shrink-0 font-mono-code text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--text-muted)] sm:inline">
                         Connected:
                     </span>
                     {connectedSkills.slice(0, compact ? 4 : 5).map((cs) => {
@@ -1482,7 +1555,7 @@ const AdvancedTechGlobe = ({
                                     stateRef.current.hoverEdgeIndex = null;
                                 }}
                                 onClick={() => onSelectSkill(cs)}
-                                className="rounded-full border border-[var(--border-hover)] bg-[var(--bg-card-solid)]/90 px-2.5 py-0.5 font-mono-code text-[9.5px] font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-accent"
+                                className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border-hover)] bg-[var(--bg-card-solid)]/95 px-2 py-0.5 font-mono-code text-[8.5px] font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-accent sm:px-2.5 sm:text-[9.5px]"
                             >
                                 {cs.name === "Tailwind CSS" ? "Tailwind" : cs.name}
                             </button>

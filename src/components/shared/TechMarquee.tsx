@@ -19,7 +19,7 @@ const TechMarquee = () => {
         <div
             id="tech-marquee"
             aria-hidden="true"
-            className="relative overflow-hidden border-y border-[var(--border-color)] bg-[var(--bg-glass)] py-2.5 backdrop-blur-sm"
+            className="relative shrink-0 overflow-hidden border-y border-[var(--border-color)] bg-[var(--bg-glass)] py-2.5"
         >
             {/* Edge Fades */}
             <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-[var(--bg-primary)] to-transparent sm:w-28" />

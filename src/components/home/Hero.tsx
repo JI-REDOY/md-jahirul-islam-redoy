@@ -14,10 +14,10 @@ const Hero = async () => {
     const heroWordmark = (siteConfig.brand.heroWordmark?.trim() || "ENGINEER").toUpperCase();
     const wordmarkSizeClass =
         heroWordmark.length >= 11
-            ? "text-[8.2vw] sm:text-[8.6vw] lg:text-[7.8vw] xl:text-[6.8rem] 2xl:text-[7.9rem]"
+            ? "text-[min(7.8vw,11svh)] sm:text-[min(8.6vw,12svh)] lg:text-[min(7.8vw,13.5svh)] xl:text-[min(6.8rem,14svh)] 2xl:text-[min(7.9rem,14.5svh)]"
             : heroWordmark.length >= 9
-              ? "text-[9.8vw] sm:text-[10.3vw] lg:text-[9.2vw] xl:text-[8.1rem] 2xl:text-[9.4rem]"
-              : "text-[11.5vw] sm:text-[12vw] lg:text-[10.8vw] xl:text-[9.5rem] 2xl:text-[10.8rem]";
+              ? "text-[min(9.2vw,12.5svh)] sm:text-[min(10.3vw,13.5svh)] lg:text-[min(9.2vw,15svh)] xl:text-[min(8.1rem,15.5svh)] 2xl:text-[min(9.4rem,16svh)]"
+              : "text-[min(10.6vw,13.5svh)] sm:text-[min(12vw,14.5svh)] lg:text-[min(10.8vw,15.8svh)] xl:text-[min(9.5rem,16.8svh)] 2xl:text-[min(10.8rem,17.5svh)]";
 
     const rawMotto = siteConfig.brand.motto.trim();
     const hasYouMake = rawMotto.includes("You Make.");
@@ -41,14 +41,14 @@ const Hero = async () => {
         <section
             id="home"
             aria-labelledby="hero-heading"
-            className="container-studio relative flex min-h-[calc(100svh-6.8rem)] flex-col justify-between pb-3.5 pt-2 sm:pb-4 sm:pt-3 lg:min-h-[calc(100svh-10.9rem)]"
+            className="hero-section container-studio relative flex min-h-[calc(100svh-8.5rem)] flex-col justify-between pb-3 pt-1.5 sm:pb-3.5 sm:pt-2 lg:min-h-0 lg:flex-1 lg:pb-4 lg:pt-2.5"
         >
             {/* UPPER FUTURISTIC ORBITRON MOTTO */}
-            <div className="animate-poster-rise flex flex-col items-center pt-3 text-center sm:pt-3.5">
+            <div className="hero-motto animate-poster-rise relative z-30 flex shrink-0 flex-col items-center pt-2 text-center sm:pt-2.5">
                 <span className="font-mono-code text-[10.5px] font-semibold uppercase tracking-[0.22em] text-accent sm:text-[11px] sm:tracking-[0.24em]">
                     <TypingText words={roles} />
                 </span>
-                <p className="font-poster mt-1.5 text-[1.45rem] font-extrabold leading-[1.08] tracking-[0.01em] text-[var(--text-primary)] sm:text-[2.2rem] lg:text-[2.55rem] xl:text-[2.85rem]">
+                <p className="hero-motto-title font-poster mt-1 text-[1.45rem] font-extrabold leading-[1.06] tracking-[0.01em] text-[var(--text-primary)] sm:text-[2.1rem] lg:text-[min(2.55rem,5.2svh)] xl:text-[min(2.85rem,5.6svh)]">
                     {mottoLead}
                     {mottoAccent && (
                         <>
@@ -60,15 +60,14 @@ const Hero = async () => {
             </div>
 
             {/* CENTER SOLAR ECLIPSE HALO STAGE */}
-            <div className="relative flex w-full flex-1 flex-col items-center justify-end pt-2 sm:pt-2">
+            <div className="relative flex min-h-0 w-full flex-1 flex-col items-center justify-end pt-1 sm:pt-1.5">
                 <div className="relative flex w-full items-end justify-center">
-                    {/* Soft Atmospheric Radial Glow */}
+                    {/* Soft Atmospheric Radial Glow (pure gradient — zero GPU blur(110px) stall!) */}
                     <div
-                        className="pointer-events-none absolute left-1/2 top-[50%] -z-10 h-[250px] w-[280px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[110px] transition-colors duration-700 sm:h-[440px] sm:w-[490px] 2xl:h-[520px] 2xl:w-[580px]"
+                        className="pointer-events-none absolute left-1/2 top-[50%] -z-10 h-[340px] w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-full sm:h-[540px] sm:w-[620px] 2xl:h-[640px] 2xl:w-[720px]"
                         style={{
                             background:
-                                "radial-gradient(circle, var(--accent) 0%, var(--accent-2) 55%, transparent 80%)",
-                            opacity: 0.24,
+                                "radial-gradient(circle at center, color-mix(in srgb, var(--accent) 24%, transparent) 0%, color-mix(in srgb, var(--accent-2) 12%, transparent) 42%, transparent 72%)",
                         }}
                         aria-hidden="true"
                     />
@@ -76,13 +75,13 @@ const Hero = async () => {
                     {/* Single Outer Dashed Orbit Ring + Rotating Upright Code Glyphs */}
                     <HeroTechOrbit />
 
-                    {/* Illuminated Solar Eclipse Crescent Ring Behind Portrait */}
+                    {/* Illuminated Solar Eclipse Crescent Ring Behind Portrait (scales smoothly by height!) */}
                     <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute left-1/2 top-[48%] z-0 h-[270px] w-[270px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--accent)]/20 sm:h-[385px] sm:w-[385px] lg:h-[420px] lg:w-[420px] 2xl:h-[475px] 2xl:w-[475px]"
+                        className="hero-eclipse-ring pointer-events-none absolute left-1/2 top-[48%] z-0 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--accent)]/20"
                         style={{
                             boxShadow:
-                                "0 -2px 0 0 var(--poster-fill-bottom), 0 -18px 54px -10px var(--accent-glow), inset 0 2px 22px var(--accent-soft)",
+                                "0 -2px 0 0 var(--poster-fill-bottom), 0 -14px 44px -10px var(--accent-glow), inset 0 2px 18px var(--accent-soft)",
                         }}
                     />
 
@@ -120,25 +119,25 @@ const Hero = async () => {
                         ))}
                     </div>
 
-                    {/* LAYER 1 (BACK): Futuristic Orbitron Wordmark */}
+                    {/* LAYER 1 (BACK): Futuristic Orbitron Wordmark — grounded flush onto the bottom hairline */}
                     <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 bottom-[7%] z-10 flex select-none justify-center overflow-hidden sm:bottom-[8%] lg:bottom-[7%]"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex select-none justify-center overflow-hidden"
                     >
-                        <span className={`poster-wordmark-back whitespace-nowrap uppercase ${wordmarkSizeClass}`}>
+                        <span className={`poster-wordmark-back whitespace-nowrap uppercase leading-[0.82] ${wordmarkSizeClass}`}>
                             {heroWordmark}
                         </span>
                     </div>
 
-                    {/* LAYER 2 (MIDGROUND): Dual-Theme Arms-Crossed Cutout Portrait — transparent bottom mask lets micro-dots breathe */}
+                    {/* LAYER 2 (MIDGROUND): Dual-Theme Portrait — height-aware fluid scaling keeps name & buttons above fold on ALL laptops! */}
                     <div
                         data-cursor="soft"
-                        className="animate-poster-rise relative z-20 mx-auto aspect-[3/3.45] w-[262px] sm:w-[310px] md:w-[335px] lg:w-[350px] xl:w-[372px] 2xl:w-[418px]"
+                        className="hero-portrait-stage animate-poster-rise relative z-20 mx-auto aspect-[3/3.45]"
                         style={{
                             WebkitMaskImage:
-                                "linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%)",
+                                "linear-gradient(to bottom, #000 0%, #000 82%, transparent 100%)",
                             maskImage:
-                                "linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%)",
+                                "linear-gradient(to bottom, #000 0%, #000 82%, transparent 100%)",
                         }}
                     >
                         <Image
@@ -164,19 +163,19 @@ const Hero = async () => {
                     {/* LAYER 3 (FOREGROUND ECHO): Crisp Hairline Outline Across Sleeves */}
                     <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 bottom-[7%] z-30 flex select-none justify-center overflow-hidden sm:bottom-[8%] lg:bottom-[7%]"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex select-none justify-center overflow-hidden"
                     >
-                        <span className={`poster-wordmark-front whitespace-nowrap uppercase ${wordmarkSizeClass}`}>
+                        <span className={`poster-wordmark-front whitespace-nowrap uppercase leading-[0.82] ${wordmarkSizeClass}`}>
                             {heroWordmark}
                         </span>
                     </div>
 
-                    {/* Wordmark Last-Letter Cat Anchor & Interactive Black Cat Companion (stage manages z-15 behind portrait vs z-35 on mouse chase) */}
-                    <div className="pointer-events-none absolute inset-x-0 bottom-[7%] flex select-none justify-center sm:bottom-[8%] lg:bottom-[7%]">
+                    {/* Wordmark Last-Letter Cat Anchor & Interactive Black Cat Companion (grounded flush with wordmark!) */}
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex select-none justify-center">
                         <div className="relative inline-block">
                             <span
                                 aria-hidden="true"
-                                className={`poster-wordmark-back invisible whitespace-nowrap uppercase ${wordmarkSizeClass}`}
+                                className={`poster-wordmark-back invisible whitespace-nowrap uppercase leading-[0.82] ${wordmarkSizeClass}`}
                             >
                                 {heroWordmark}
                             </span>
@@ -188,17 +187,17 @@ const Hero = async () => {
                 </div>
             </div>
 
-            {/* MOBILE / TABLET STATS */}
-            <div className="mb-5 mt-3 grid w-full max-w-md grid-cols-3 divide-x divide-[var(--border-color)] self-center rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] py-3 lg:hidden">
+            {/* MOBILE / TABLET STATS (grounded cleanly directly beneath the ENGINEER ledge!) */}
+            <div className="mb-4 mt-0 grid w-full grid-cols-3 divide-x divide-[var(--border-color)] border-y border-[var(--border-color)] bg-[var(--bg-card)]/70 py-2.5 lg:hidden">
                 {recruiterMetrics.map((stat) => (
                     <div
                         key={stat.label}
-                        className="flex flex-col items-center px-2 text-center"
+                        className="flex flex-col items-center px-1.5 text-center"
                     >
-                        <span className="font-heading text-lg font-extrabold text-accent sm:text-xl">
+                        <span className="font-heading text-base font-extrabold tabular-nums text-accent sm:text-xl">
                             {stat.value}
                         </span>
-                        <span className="mt-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
+                        <span className="mt-0.5 text-[9.5px] font-medium leading-tight text-[var(--text-secondary)] sm:text-[10px]">
                             {stat.label}
                         </span>
                     </div>
@@ -206,7 +205,7 @@ const Hero = async () => {
             </div>
 
             {/* BOTTOM SIGNATURE & ACTION BAR */}
-            <div className="flex flex-col items-center justify-between gap-4 border-t border-[var(--border-color)] pt-3.5 sm:flex-row sm:items-center sm:gap-5">
+            <div className="hero-bottom-bar flex shrink-0 flex-col items-center justify-between gap-3 pt-2.5 sm:flex-row sm:items-center sm:gap-5 lg:border-t lg:border-[var(--border-color)] lg:pt-3">
                 <div className="text-center sm:text-left">
                     <h1
                         id="hero-heading"
@@ -220,10 +219,10 @@ const Hero = async () => {
                     </p>
                 </div>
 
-                <div className="flex w-full flex-col items-stretch justify-center gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-3">
+                <div className="grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-3">
                     <Link
                         href="#projects"
-                        className="btn-atelier-primary inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-6 py-3 text-xs font-bold uppercase tracking-[0.12em]"
+                        className="btn-atelier-primary col-span-2 inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-6 py-3 text-xs font-bold uppercase tracking-[0.12em] sm:col-span-1"
                     >
                         Explore Works
                         <svg

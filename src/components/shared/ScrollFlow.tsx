@@ -13,7 +13,7 @@ export default function ScrollFlow() {
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
         const targets = Array.from(
             document.querySelectorAll<HTMLElement>(
-                "#projects, #skills, #about, #contact, footer"
+                "#projects, #skills, #certificates, #about, #contact, footer"
             )
         );
         if (targets.length === 0) return;
@@ -29,12 +29,12 @@ export default function ScrollFlow() {
                     }
                 });
             },
-            { threshold: 0.08, rootMargin: "0px 0px -40px 0px" }
+            { threshold: 0.04, rootMargin: "0px 0px -18px 0px" }
         );
 
         targets.forEach((el) => {
             const rect = el.getBoundingClientRect();
-            if (rect.top < vh * 0.95) {
+            if (rect.top < vh * 0.98) {
                 el.dataset.flowState = "visible";
             } else {
                 el.dataset.flowState = "pending";
@@ -42,7 +42,22 @@ export default function ScrollFlow() {
             }
         });
 
-        return () => io.disconnect();
+        // Safety net: ensure no tall section stays hidden on unusual browser zoom
+        const safety = window.setTimeout(() => {
+            targets.forEach((el) => {
+                if (el.dataset.flowState === "pending") {
+                    const rect = el.getBoundingClientRect();
+                    if (rect.top < window.innerHeight * 1.15) {
+                        el.dataset.flowState = "visible";
+                    }
+                }
+            });
+        }, 900);
+
+        return () => {
+            window.clearTimeout(safety);
+            io.disconnect();
+        };
     }, []);
 
     return null;

@@ -132,11 +132,9 @@ const Footer = () => {
             {/* Soft atmospheric halo behind monumental wordmark */}
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-4 left-1/2 z-0 h-[160px] w-[360px] -translate-x-1/2 rounded-full blur-[110px] sm:h-[310px] sm:w-[920px] sm:blur-[140px]"
+                className="pointer-events-none absolute bottom-0 left-1/2 z-0 h-[240px] w-[520px] -translate-x-1/2 rounded-full sm:h-[400px] sm:w-[1120px]"
                 style={{
-                    background:
-                        "radial-gradient(circle, var(--accent) 0%, transparent 70%)",
-                    opacity: isLight ? 0.09 : 0.16,
+                    background: `radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) ${isLight ? 10 : 17}%, transparent) 0%, transparent 70%)`,
                 }}
             />
 

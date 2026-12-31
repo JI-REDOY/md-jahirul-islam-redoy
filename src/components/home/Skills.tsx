@@ -384,10 +384,9 @@ const Skills = () => {
             {/* Quiet atmospheric theme wash — zero loud neon */}
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute right-[20%] top-[44%] z-0 h-[380px] w-[480px] -translate-y-1/2 rounded-full blur-[130px]"
+                className="pointer-events-none absolute right-[16%] top-[44%] z-0 h-[520px] w-[640px] -translate-y-1/2 rounded-full"
                 style={{
-                    background: "radial-gradient(circle, var(--accent) 0%, transparent 72%)",
-                    opacity: isLight ? 0.08 : 0.11,
+                    background: `radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) ${isLight ? 9 : 13}%, transparent) 0%, transparent 70%)`,
                 }}
             />
 
@@ -497,7 +496,7 @@ const Skills = () => {
                             ref={tabRowRef}
                             role="tablist"
                             aria-label="Filter skills by category"
-                            className="relative inline-flex w-fit max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-[var(--border-hover)] bg-[var(--bg-card-solid)]/80 p-1 backdrop-blur-md"
+                            className="scrollbar-hide relative inline-flex w-fit max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-[var(--border-hover)] bg-[var(--bg-card-solid)]/90 p-1 sm:backdrop-blur-sm"
                         >
                         {pillStyle.ready && pillStyle.w > 0 && (
                             <span
@@ -528,7 +527,7 @@ const Skills = () => {
                                     role="tab"
                                     aria-selected={active}
                                     onClick={() => handleFilterChange(item.key)}
-                                    className="relative z-10 min-h-[34px] shrink-0 rounded-full px-3.5 py-1 font-mono-code text-[10.5px] font-bold uppercase tracking-[0.11em] transition-[color,transform] duration-200 active:scale-[0.97]"
+                                    className="relative z-10 min-h-[34px] shrink-0 rounded-full px-2.5 py-1 font-mono-code text-[9.5px] font-bold uppercase tracking-[0.08em] transition-[color,transform] duration-200 active:scale-[0.97] sm:px-3.5 sm:text-[10.5px] sm:tracking-[0.11em]"
                                     style={{
                                         backgroundColor:
                                             active && !pillStyle.ready

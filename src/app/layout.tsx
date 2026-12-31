@@ -49,8 +49,8 @@ export const viewport: Viewport = {
     width: "device-width",
     initialScale: 1,
     themeColor: [
-        { media: "(prefers-color-scheme: dark)", color: "#09090b" },
-        { media: "(prefers-color-scheme: light)", color: "#f7f6f2" },
+        { media: "(prefers-color-scheme: dark)", color: "#0d0507" },
+        { media: "(prefers-color-scheme: light)", color: "#f8f3f3" },
     ],
 };
 
@@ -172,9 +172,9 @@ const themeScript = `
       var mode = localStorage.getItem('jiredoy-v4-mode') === 'light' ? 'light' : 'dark';
       var rawDark = localStorage.getItem('jiredoy-v4-dark-color');
       var rawLight = localStorage.getItem('jiredoy-v4-light-color');
-      var darkSet = { titanium: 'titanium', burgundy: 'burgundy', lime: 'lime', emerald: 'emerald', copper: 'copper' };
-      var lightSet = { obsidian: 'obsidian', burgundy: 'burgundy', emerald: 'emerald', copper: 'copper' };
-      var color = mode === 'dark' ? (darkSet[rawDark] || 'titanium') : (lightSet[rawLight] || 'obsidian');
+      var darkSet = { burgundy: 'burgundy', matcha: 'matcha', sky: 'sky', yellow: 'yellow', purple: 'purple', titanium: 'titanium', lime: 'lime', emerald: 'emerald', copper: 'copper' };
+      var lightSet = { burgundy: 'burgundy', matcha: 'matcha', sky: 'sky', yellow: 'yellow', purple: 'purple', obsidian: 'obsidian', emerald: 'emerald', copper: 'copper' };
+      var color = mode === 'dark' ? (darkSet[rawDark] || 'burgundy') : (lightSet[rawLight] || 'burgundy');
       document.documentElement.setAttribute('data-theme', mode + '-' + color);
     } catch (e) {}
   })();
@@ -368,7 +368,7 @@ export default async function RootLayout({
     return (
         <html
             lang="en"
-            data-theme="dark-titanium"
+            data-theme="dark-burgundy"
             className={`${orbitron.variable} ${chakraPetch.variable} ${outfit.variable} ${jetbrainsMono.variable} h-full antialiased`}
             suppressHydrationWarning
         >

@@ -9,48 +9,38 @@ import InteractiveMicroDots from "./InteractiveMicroDots";
 const StudioBackdrop = () => {
     return (
         <div
-            className="pointer-events-none fixed inset-0 -z-20 overflow-hidden"
+            className="pointer-events-none fixed inset-0 -z-20 overflow-hidden contain-strict"
             aria-hidden="true"
         >
-            {/* Primary Overhead Poster Key-Light */}
+            {/* Primary Overhead Poster Key-Light (pure radial-gradient — zero GPU blur filter cost) */}
             <div
-                className="absolute left-1/2 top-[-200px] h-[680px] w-[1240px] -translate-x-1/2 rounded-full blur-[165px] transition-colors duration-700"
+                className="absolute left-1/2 top-[-220px] h-[760px] w-[1440px] -translate-x-1/2 rounded-full transition-opacity duration-700"
                 style={{
                     background:
-                        "radial-gradient(ellipse at center, var(--accent) 0%, var(--accent-2) 52%, transparent 80%)",
-                    opacity: 0.16,
+                        "radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) 18%, transparent) 0%, color-mix(in srgb, var(--accent-2) 10%, transparent) 42%, transparent 72%)",
                 }}
             />
 
             {/* Warm / Cool Counter Rim Fill — Lower Right */}
             <div
-                className="absolute bottom-[-240px] right-[-160px] h-[560px] w-[560px] rounded-full blur-[175px] transition-colors duration-700"
+                className="absolute bottom-[-280px] right-[-200px] h-[720px] w-[720px] rounded-full transition-opacity duration-700"
                 style={{
-                    backgroundColor: "var(--accent-2)",
-                    opacity: 0.13,
+                    background:
+                        "radial-gradient(circle at center, color-mix(in srgb, var(--accent-2) 15%, transparent) 0%, transparent 68%)",
                 }}
             />
 
             {/* Secondary Ambient Rim — Mid Left */}
             <div
-                className="absolute left-[-200px] top-[38%] h-[440px] w-[440px] rounded-full blur-[170px] transition-colors duration-700"
+                className="absolute left-[-240px] top-[34%] h-[600px] w-[600px] rounded-full transition-opacity duration-700"
                 style={{
-                    backgroundColor: "var(--accent)",
-                    opacity: 0.09,
+                    background:
+                        "radial-gradient(circle at center, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 68%)",
                 }}
             />
 
-            {/* Full-screen ultra-fine static micro-dot magnetic repulsion field */}
+            {/* Full-screen ultra-fine static micro-dot hydrodynamic field (offscreen-cached 60fps!) */}
             <InteractiveMicroDots />
-
-            {/* Fine Photographic Print / Studio Film Grain */}
-            <div
-                className="absolute inset-0 opacity-[0.032]"
-                style={{
-                    backgroundImage:
-                        "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
-                }}
-            />
         </div>
     );
 };

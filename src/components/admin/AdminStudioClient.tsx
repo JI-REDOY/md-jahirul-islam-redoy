@@ -295,18 +295,27 @@ const NAV_ITEMS: {
     },
 ];
 
-const DARK_SWATCHES: { id: DarkColor; hex: string; label: string }[] = [
-    { id: "burgundy", hex: "#d9526f", label: "Burgundy" },
-    { id: "titanium", hex: "#e4e4e7", label: "Titanium" },
-    { id: "emerald", hex: "#34d399", label: "Emerald" },
-    { id: "copper", hex: "#e5a670", label: "Copper" },
+const DARK_SWATCHES: { id: DarkColor; hex: string; hex2?: string; label: string }[] = [
+    { id: "burgundy", hex: "#d9526f", label: "iPhone Burgundy" },
+    { id: "matcha", hex: "#9dc47e", hex2: "#f2ead7", label: "Matcha Cream" },
+    { id: "sky", hex: "#38bdf8", label: "Sky Blue" },
+    { id: "yellow", hex: "#facc15", label: "Solar Yellow" },
+    { id: "purple", hex: "#a855f7", label: "Royal Amethyst" },
+    { id: "titanium", hex: "#e4e4e7", label: "Titanium Noir" },
+    { id: "lime", hex: "#c8f528", label: "Neon Lime" },
+    { id: "emerald", hex: "#2dd49a", label: "Racing Emerald" },
+    { id: "copper", hex: "#e07b47", label: "Anodized Copper" },
 ];
 
-const LIGHT_SWATCHES: { id: LightColor; hex: string; label: string }[] = [
-    { id: "burgundy", hex: "#9d174d", label: "Burgundy" },
-    { id: "obsidian", hex: "#18181b", label: "Obsidian" },
-    { id: "emerald", hex: "#047857", label: "Emerald" },
-    { id: "copper", hex: "#b45309", label: "Copper" },
+const LIGHT_SWATCHES: { id: LightColor; hex: string; hex2?: string; label: string }[] = [
+    { id: "burgundy", hex: "#4d1821", label: "iPhone Burgundy" },
+    { id: "matcha", hex: "#4f7539", hex2: "#f2ead7", label: "Matcha Cream" },
+    { id: "sky", hex: "#0284c7", label: "Sky Blue" },
+    { id: "yellow", hex: "#ca8a04", label: "Solar Gold" },
+    { id: "purple", hex: "#6d28d9", label: "Royal Amethyst" },
+    { id: "obsidian", hex: "#111113", label: "Gallery Ink" },
+    { id: "emerald", hex: "#065f46", label: "Botanical Pine" },
+    { id: "copper", hex: "#9a3412", label: "Burnt Sienna" },
 ];
 
 const ICON_OPTIONS = Object.keys(iconPaths);
@@ -1468,7 +1477,7 @@ export default function AdminStudioClient({
                         </button>
 
                         {/* Compact Live Theme Switcher */}
-                        <div className="hidden items-center gap-1 rounded-full border border-[var(--border-hover)] bg-[var(--surface-recessed)] p-1 sm:flex">
+                        <div className="hidden items-center gap-0.5 rounded-full border border-[var(--border-hover)] bg-[var(--surface-recessed)] p-1 sm:flex">
                             {swatches.map((sw) => (
                                 <button
                                     key={sw.id}
@@ -1476,7 +1485,7 @@ export default function AdminStudioClient({
                                     title={`${sw.label} accent`}
                                     aria-label={`Switch to ${sw.label}`}
                                     onClick={() => setColor(sw.id)}
-                                    className="flex h-6 w-6 items-center justify-center rounded-full transition-transform hover:scale-110"
+                                    className="flex h-5 w-5 items-center justify-center rounded-full transition-transform hover:scale-110 xl:h-6 xl:w-6"
                                     style={{
                                         boxShadow:
                                             color === sw.id
@@ -1485,8 +1494,12 @@ export default function AdminStudioClient({
                                     }}
                                 >
                                     <span
-                                        className="h-3.5 w-3.5 rounded-full"
-                                        style={{ backgroundColor: sw.hex }}
+                                        className="h-3 w-3 rounded-full xl:h-3.5 xl:w-3.5"
+                                        style={{
+                                            background: sw.hex2
+                                                ? `linear-gradient(135deg, ${sw.hex} 50%, ${sw.hex2} 50%)`
+                                                : sw.hex,
+                                        }}
                                     />
                                 </button>
                             ))}

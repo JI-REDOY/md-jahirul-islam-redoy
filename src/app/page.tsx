@@ -20,8 +20,10 @@ export default async function Home() {
 
     return (
         <>
-            <Hero />
-            <TechMarquee />
+            <div className="flex flex-col lg:h-[calc(100svh-138px)] lg:min-h-[540px]">
+                <Hero />
+                <TechMarquee />
+            </div>
             {s.projects && <Projects />}
             {s.skills && <Skills />}
             {s.certificates && <Certificates />}

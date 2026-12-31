@@ -346,12 +346,12 @@ const Projects = () => {
             onPointerLeave={(e) => {
                 if (e.pointerType === "mouse") setIsPausedByHover(false);
             }}
-            className="relative flex scroll-mt-[106px] flex-col justify-center overflow-x-clip pb-8 pt-9 sm:scroll-mt-[116px] sm:pb-10 sm:pt-11 lg:min-h-[calc(100svh-142px)] lg:scroll-mt-[140px] lg:pb-3 lg:pt-5 xl:pb-4 xl:pt-6"
+            className="relative flex scroll-mt-[106px] flex-col justify-center overflow-x-clip pb-8 pt-10 sm:scroll-mt-[116px] sm:pb-10 sm:pt-12 lg:scroll-mt-[140px] lg:pb-4 lg:pt-7 xl:pb-5 xl:pt-9"
         >
             {/* Whisper-soft theme-harmonized ambient wash — floats directly over micro-dots */}
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute right-[-5%] top-1/2 z-0 h-[500px] w-[62%] -translate-y-1/2 rounded-full blur-[130px] transition-colors duration-700"
+                className="pointer-events-none absolute right-[-5%] top-1/2 z-0 h-[620px] w-[70%] -translate-y-1/2 rounded-full"
                 style={{
                     background: "radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) 14%, transparent) 0%, transparent 70%)",
                 }}
@@ -359,7 +359,7 @@ const Projects = () => {
 
             <div className="container-studio relative z-10 flex w-full flex-col">
                 {/* Compact Architectural Header Row — Keeps Full Exhibition Inside Visible Screen */}
-                <div className="mb-4 flex flex-col justify-between gap-3 border-b border-[var(--border-color)] pb-3 lg:mb-4 lg:flex-row lg:items-end lg:pb-2.5 xl:mb-6 xl:pb-3.5">
+                <div className="mb-3.5 flex flex-col justify-between gap-3 border-b border-[var(--border-color)] pb-2.5 lg:mb-3 lg:flex-row lg:items-end lg:pb-2.5 xl:mb-4 xl:pb-3">
                     <div>
                         <p
                             className="font-mono-code text-[10.5px] font-semibold uppercase tracking-[0.26em] transition-colors duration-500"
@@ -758,7 +758,7 @@ const Projects = () => {
                         {deviceMode === "3d" && (
                             <div
                                 key={`trio-${activeProject.id}`}
-                                className="tab-switch-in relative mx-auto h-[265px] w-full sm:h-[365px] lg:h-[clamp(290px,46svh,440px)] xl:h-[clamp(340px,52svh,475px)] 2xl:h-[clamp(390px,54svh,515px)]"
+                                className="tab-switch-in relative mx-auto h-[265px] w-full sm:h-[355px] lg:h-[clamp(260px,42svh,380px)] xl:h-[clamp(290px,44svh,405px)] 2xl:h-[clamp(330px,48svh,455px)]"
                             >
                                 {/* 1. BACK PLANE: MacBook Pro Display (16:10) */}
                                 <div
@@ -1091,8 +1091,12 @@ const Projects = () => {
                     </div>
                 </div>
 
-                {/* Minimal Bottom Hairline Index — Easy Scanning Across All 5 Shipped Builds */}
-                <div className="relative z-20 mt-4 grid grid-cols-2 gap-x-5 gap-y-1.5 border-t border-[var(--border-color)] pt-2 sm:grid-cols-3 lg:mt-4 lg:grid-cols-5 xl:mt-6">
+                {/* Minimal Bottom Hairline Index — Single Clean Row Across All Shipped Builds */}
+                <div
+                    className={`relative z-20 mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-[var(--border-color)] pt-2 sm:grid-cols-3 lg:mt-2.5 xl:mt-3.5 ${
+                        projects.length >= 6 ? "lg:grid-cols-6" : "lg:grid-cols-5"
+                    }`}
+                >
                     {projects.map((project, idx) => {
                         const selected = idx === activeIndex;
                         const itemAccent = "var(--accent)";

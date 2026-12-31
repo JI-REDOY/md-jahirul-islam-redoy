@@ -33,10 +33,12 @@ export default function HeroTechOrbit() {
         let rafId = 0;
         let lastTime = performance.now();
         let angle = 0;
+        let cachedRadius = circle.clientWidth / 2;
+        let inView = true;
         const count = CODE_GLYPHS.length;
 
         const paint = (a: number) => {
-            const radius = circle.clientWidth / 2;
+            const radius = cachedRadius;
             const deg = (a * 180) / Math.PI;
 
             // Rotate ONLY the empty dashed border ring; glyphs & dots use pure x,y so they NEVER tilt
@@ -48,7 +50,7 @@ export default function HeroTechOrbit() {
                 const gy = Math.sin(theta) * radius;
                 const glyphEl = glyphRefs.current[i];
                 if (glyphEl) {
-                    glyphEl.style.transform = `translate3d(${gx.toFixed(2)}px, ${gy.toFixed(2)}px, 0) translate(-50%, -50%)`;
+                    glyphEl.style.transform = `translate3d(${gx.toFixed(1)}px, ${gy.toFixed(1)}px, 0) translate(-50%, -50%)`;
                 }
 
                 const dotTheta = theta + Math.PI / count;
@@ -56,25 +58,52 @@ export default function HeroTechOrbit() {
                 const dy = Math.sin(dotTheta) * radius;
                 const dotEl = dotRefs.current[i];
                 if (dotEl) {
-                    dotEl.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) translate(-50%, -50%)`;
+                    dotEl.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) translate(-50%, -50%)`;
                 }
             }
         };
 
         paint(angle);
 
-        const onResize = () => paint(angle);
-        window.addEventListener("resize", onResize);
+        const onResize = () => {
+            cachedRadius = circle.clientWidth / 2;
+            paint(angle);
+        };
+        window.addEventListener("resize", onResize, { passive: true });
+
+        const ro =
+            typeof ResizeObserver !== "undefined"
+                ? new ResizeObserver(onResize)
+                : null;
+        ro?.observe(circle);
 
         if (prefersReduced) {
-            return () => window.removeEventListener("resize", onResize);
+            return () => {
+                window.removeEventListener("resize", onResize);
+                ro?.disconnect();
+            };
         }
 
+        // Pause rAF loop completely when scrolled past Hero!
+        const io =
+            typeof IntersectionObserver !== "undefined"
+                ? new IntersectionObserver(
+                      ([entry]) => {
+                          inView = entry.isIntersecting;
+                          if (inView) lastTime = performance.now();
+                      },
+                      { threshold: 0.02 }
+                  )
+                : null;
+        io?.observe(circle);
+
         const tick = (now: number) => {
-            const dt = Math.min(0.05, (now - lastTime) / 1000);
-            lastTime = now;
-            angle += dt * RADIANS_PER_SEC;
-            paint(angle);
+            if (inView) {
+                const dt = Math.min(0.05, (now - lastTime) / 1000);
+                lastTime = now;
+                angle += dt * RADIANS_PER_SEC;
+                paint(angle);
+            }
             rafId = requestAnimationFrame(tick);
         };
 
@@ -82,13 +111,15 @@ export default function HeroTechOrbit() {
         return () => {
             cancelAnimationFrame(rafId);
             window.removeEventListener("resize", onResize);
+            ro?.disconnect();
+            io?.disconnect();
         };
     }, []);
 
     return (
         <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-[48%] z-[8] h-[390px] w-[390px] -translate-x-1/2 -translate-y-1/2 p-[36px] sm:h-[550px] sm:w-[550px] sm:p-[40px] lg:h-[590px] lg:w-[590px] 2xl:h-[660px] 2xl:w-[660px]"
+            className="hero-orbit-stage pointer-events-none absolute left-1/2 top-[48%] z-[8] -translate-x-1/2 -translate-y-1/2 p-[20px] sm:p-[24px]"
             style={{
                 maskImage:
                     "linear-gradient(to bottom, black 0%, black 66%, transparent 90%)",
@@ -122,7 +153,7 @@ export default function HeroTechOrbit() {
                                     glyphRefs.current[idx] = el;
                                 }}
                                 title={glyph.title}
-                                className="absolute left-1/2 top-1/2 flex h-7 min-w-[34px] items-center justify-center rounded-full border border-[var(--accent)]/40 bg-[var(--bg-card-solid)]/92 px-2 font-poster text-[8.5px] font-bold tracking-[0.06em] text-accent shadow-[0_0_16px_-4px_var(--accent-glow)] backdrop-blur-md will-change-transform sm:h-8 sm:min-w-[40px] sm:px-2.5 sm:text-[9.5px] 2xl:h-9 2xl:min-w-[44px] 2xl:text-[10.5px]"
+                                className="absolute left-1/2 top-1/2 flex h-7 min-w-[34px] items-center justify-center rounded-full border border-[var(--accent)]/40 bg-[var(--bg-card-solid)] px-2 font-poster text-[8.5px] font-bold tracking-[0.06em] text-accent shadow-[0_0_12px_-4px_var(--accent-glow)] will-change-transform sm:h-8 sm:min-w-[40px] sm:px-2.5 sm:text-[9.5px] 2xl:h-9 2xl:min-w-[44px] 2xl:text-[10.5px]"
                                 style={{
                                     left: "50%",
                                     top: "50%",

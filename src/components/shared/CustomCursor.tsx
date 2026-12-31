@@ -16,18 +16,6 @@ const SCOPED_CSS = `
 .custom-cursor-active [contenteditable="true"] { cursor: text !important; }
 `;
 
-function isPointerInHero(clientY: number, target: Element | null): boolean {
-    if (target && target.closest("header, nav[aria-label='Primary Navigation']")) {
-        return false;
-    }
-    const hero = document.getElementById("home");
-    if (!hero) return false;
-    const hr = hero.getBoundingClientRect();
-    const header = document.querySelector("header");
-    const hdrBottom = header ? header.getBoundingClientRect().bottom : 0;
-    return hr.bottom > hdrBottom + 120 && clientY >= hdrBottom && clientY <= hr.bottom - 8;
-}
-
 const CustomCursor = () => {
     const { mode } = useTheme();
 
@@ -62,6 +50,18 @@ const CustomCursor = () => {
         let lastVisible = false;
         let lastMode: CursorMode = "default";
         let lastLabel = "";
+        let cachedHdrBottom = 0;
+        let cachedHeroBottom = 900;
+        let scrollRaf = 0;
+
+        const measureBounds = () => {
+            const hero = document.getElementById("home");
+            const header = document.querySelector("header");
+            cachedHdrBottom = header ? header.getBoundingClientRect().bottom : 0;
+            cachedHeroBottom = hero ? hero.getBoundingClientRect().bottom : 0;
+        };
+
+        measureBounds();
 
         const syncPositions = (x: number, y: number) => {
             const t = `translate3d(${x}px, ${y}px, 0)`;
@@ -112,7 +112,14 @@ const CustomCursor = () => {
         }
 
         const updateZone = (target: Element | null) => {
-            const nextInHero = isPointerInHero(mouseY, target);
+            const overHeader = Boolean(
+                target && target.closest("header, nav[aria-label='Primary Navigation']")
+            );
+            const nextInHero =
+                !overHeader &&
+                cachedHeroBottom > cachedHdrBottom + 120 &&
+                mouseY >= cachedHdrBottom &&
+                mouseY <= cachedHeroBottom - 8;
             if (nextInHero !== lastInHero) {
                 lastInHero = nextInHero;
                 setInHero(nextInHero);
@@ -174,9 +181,18 @@ const CustomCursor = () => {
         };
 
         const handleScroll = () => {
-            if (!activated) return;
-            const elUnder = document.elementFromPoint(mouseX, mouseY);
-            updateZone(elUnder);
+            if (scrollRaf) return;
+            scrollRaf = requestAnimationFrame(() => {
+                scrollRaf = 0;
+                measureBounds();
+                if (!activated) return;
+                const elUnder = document.elementFromPoint(mouseX, mouseY);
+                updateZone(elUnder);
+            });
+        };
+
+        const handleResize = () => {
+            measureBounds();
         };
 
         const handleMouseDown = () => setPressed(true);
@@ -200,9 +216,11 @@ const CustomCursor = () => {
         document.addEventListener("mouseleave", handleMouseLeave);
         document.addEventListener("mouseenter", handleMouseEnter);
         window.addEventListener("scroll", handleScroll, { passive: true });
+        window.addEventListener("resize", handleResize, { passive: true });
 
         return () => {
             if (rafId) cancelAnimationFrame(rafId);
+            if (scrollRaf) cancelAnimationFrame(scrollRaf);
             if (wingTimer) clearInterval(wingTimer);
             document.documentElement.classList.remove("custom-cursor-active");
             document.removeEventListener("mousemove", handleMouseMove);
@@ -211,6 +229,7 @@ const CustomCursor = () => {
             document.removeEventListener("mouseleave", handleMouseLeave);
             document.removeEventListener("mouseenter", handleMouseEnter);
             window.removeEventListener("scroll", handleScroll);
+            window.removeEventListener("resize", handleResize);
         };
     }, []);
 
@@ -339,7 +358,7 @@ const CustomCursor = () => {
             <div
                 ref={labelRef}
                 aria-hidden="true"
-                className="pointer-events-none fixed left-0 top-0 z-[9999] hidden items-center justify-center rounded-full border border-[var(--accent)] bg-[var(--bg-card-solid)] px-3 py-1 shadow-[0_8px_24px_-6px_var(--accent-glow)] backdrop-blur-sm transition-opacity duration-100 lg:flex"
+                className="pointer-events-none fixed left-0 top-0 z-[9999] hidden items-center justify-center rounded-full border border-[var(--accent)] bg-[var(--bg-card-solid)] px-3 py-1 shadow-[0_8px_20px_-8px_var(--accent-glow)] transition-opacity duration-100 lg:flex"
                 style={{ opacity: visible && isLabel ? 1 : 0 }}
             >
                 <span className="font-mono-code text-[10px] font-bold tracking-[0.16em] text-accent">
