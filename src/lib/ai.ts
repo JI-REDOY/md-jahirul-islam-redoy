@@ -3,6 +3,7 @@ import { PortfolioBundle } from "./portfolio-data";
 import { buildPortfolioSystemPrompt } from "./portfolio-knowledge";
 import { extractSafeJsonObject } from "./validation";
 import { resolveBrandIcon } from "./icon-fetcher";
+import { DARK_COLOR_IDS, LIGHT_COLOR_IDS, sanitizeDarkColor, sanitizeLightColor } from "./theme-registry";
 import { Skill } from "@/types/skill.types";
 
 const FAST_MODEL = "gemini-3.5-flash-lite";
@@ -355,6 +356,7 @@ export interface AssistantResponse {
         | "add_project"
         | "update_project"
         | "update_brand"
+        | "update_theme"
         | "add_experience"
         | "add_education"
         | "add_contact";
@@ -670,7 +672,7 @@ export async function runPortfolioAssistant(
 RESPONSE FORMAT — Return ONLY valid JSON:
 {
   "reply": "helpful crisp answer (NEVER mention the words JSON, JSON file, JSON draft, or JSON format!)",
-  "actionType": "none" | "update_bio" | "add_skills" | "update_skill" | "remove_skill" | "add_project" | "update_project" | "update_brand" | "add_experience" | "add_education" | "add_contact",
+  "actionType": "none" | "update_bio" | "add_skills" | "update_skill" | "remove_skill" | "add_project" | "update_project" | "update_brand" | "update_theme" | "add_experience" | "add_education" | "add_contact",
   "draft": null OR:
     - update_bio: { "bio1"?: "...", "bio2"?: "...", "outsideCoding"?: "..." }
     - add_skills: { "skills": [{ "name": "Docker", "icon": "docker", "category": "Tools", "level": 75, "color": "#2496ED" }] }
@@ -679,6 +681,7 @@ RESPONSE FORMAT — Return ONLY valid JSON:
     - add_project: { "title": "Bechedaw — Marketplace App", "shortTitle": "Bechedaw", "displayTitle": ["Beche", "daw."], "category": "Marketplace App", "description": "1-2 crisp sentences", "tech": ["Next.js", "TypeScript", "MongoDB"], "liveUrl": "https://... or null", "githubUrl": "https://... or null", "featured": true, "challenges": "1 sharp engineering sentence", "improvements": "1 sharp roadmap sentence" }
     - update_project: { "id": 1, "title"?: "...", "shortTitle"?: "...", "description"?: "...", "challenges"?: "...", "improvements"?: "...", "tech"?: ["..."] }
     - update_brand: { "motto"?: "...", "heroWordmark"?: "ENGINEER", "summary"?: "...", "headlineRoles"?: ["..."], "availabilityText"?: "..." }
+    - update_theme: { "mode"?: "dark" | "light", "darkColor"?: "${DARK_COLOR_IDS.join('" | "')}", "lightColor"?: "${LIGHT_COLOR_IDS.join('" | "')}" }
     - add_experience: { "role": "...", "organization": "...", "period": "...", "bullets": ["..."] }
     - add_education: { "degree": "...", "institution": "...", "period": "...", "grade": "..." }
     - add_contact: { "platform": "x", "label": "X / Twitter", "value": "@...", "url": "https://x.com/...", "icon": "github", "action": "Follow" }
@@ -716,6 +719,7 @@ ${message.slice(0, 1200)}`
             "add_project",
             "update_project",
             "update_brand",
+            "update_theme",
             "add_experience",
             "add_education",
             "add_contact",
@@ -795,6 +799,31 @@ ${message.slice(0, 1200)}`
                     challenges: String(draft.challenges || "Architecting responsive UI flows and clean state management.").slice(0, 400),
                     improvements: String(draft.improvements || "Expanding features, analytics, and automated testing.").slice(0, 400),
                 },
+                usedAi: true,
+            };
+        }
+
+        if (validAction === "update_theme" && draft) {
+            const nextThemeDraft: Record<string, unknown> = {};
+            if (draft.mode === "dark" || draft.mode === "light") {
+                nextThemeDraft.mode = draft.mode;
+            }
+            if (typeof draft.darkColor === "string") {
+                nextThemeDraft.darkColor = sanitizeDarkColor(
+                    draft.darkColor,
+                    sanitizeDarkColor(bundle.siteConfig.themeDefaults?.darkColor)
+                );
+            }
+            if (typeof draft.lightColor === "string") {
+                nextThemeDraft.lightColor = sanitizeLightColor(
+                    draft.lightColor,
+                    sanitizeLightColor(bundle.siteConfig.themeDefaults?.lightColor)
+                );
+            }
+            return {
+                reply: String(parsed.reply).slice(0, 1400),
+                actionType: "update_theme",
+                draft: nextThemeDraft,
                 usedAi: true,
             };
         }

@@ -1,59 +1,71 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import {
+    DarkColor,
+    DEFAULT_DARK_COLOR,
+    DEFAULT_LIGHT_COLOR,
+    DEFAULT_THEME_MODE,
+    LightColor,
+    sanitizeDarkColor,
+    sanitizeLightColor,
+    THEME_STORAGE_KEYS,
+    ThemeColor,
+    ThemeMode,
+} from "@/lib/theme-registry";
 
-export type Mode = "dark" | "light";
-
-export type DarkColor = "burgundy" | "matcha" | "sky" | "yellow" | "purple" | "titanium" | "lime" | "emerald" | "copper";
-export type LightColor = "burgundy" | "matcha" | "sky" | "yellow" | "purple" | "obsidian" | "emerald" | "copper";
-export type Color = DarkColor | LightColor;
+export type Mode = ThemeMode;
+export type Color = ThemeColor;
+export type { DarkColor, LightColor };
 
 interface ThemeContextType {
     mode: Mode;
     color: Color;
+    defaultMode: Mode;
+    defaultDarkColor: DarkColor;
+    defaultLightColor: LightColor;
     setMode: (mode: Mode) => void;
     setColor: (color: Color) => void;
     toggleMode: () => void;
+    previewTheme: (mode: Mode, color: Color) => void;
+    resetToDefault: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | null>(null);
 
-const DEFAULT_DARK_COLOR: DarkColor = "burgundy";
-const DEFAULT_LIGHT_COLOR: LightColor = "burgundy";
-
-const STORAGE_MODE_KEY = "jiredoy-v4-mode";
-const STORAGE_DARK_KEY = "jiredoy-v4-dark-color";
-const STORAGE_LIGHT_KEY = "jiredoy-v4-light-color";
-
-const VALID_DARK = new Set<string>(["burgundy", "matcha", "sky", "yellow", "purple", "titanium", "lime", "emerald", "copper"]);
-const VALID_LIGHT = new Set<string>(["burgundy", "matcha", "sky", "yellow", "purple", "obsidian", "emerald", "copper"]);
-
-function sanitizeDarkColor(raw: string | null): DarkColor {
-    if (raw && VALID_DARK.has(raw)) return raw as DarkColor;
-    if (raw === "amber") return "copper";
-    if (raw === "violet") return "purple";
-    return DEFAULT_DARK_COLOR;
+interface ThemeProviderProps {
+    children: React.ReactNode;
+    defaultMode?: Mode;
+    defaultDarkColor?: DarkColor;
+    defaultLightColor?: LightColor;
 }
 
-function sanitizeLightColor(raw: string | null): LightColor {
-    if (raw && VALID_LIGHT.has(raw)) return raw as LightColor;
-    if (raw === "crimson") return "burgundy";
-    if (raw === "violet") return "purple";
-    return DEFAULT_LIGHT_COLOR;
-}
+export const ThemeProvider = ({
+    children,
+    defaultMode = DEFAULT_THEME_MODE,
+    defaultDarkColor = DEFAULT_DARK_COLOR,
+    defaultLightColor = DEFAULT_LIGHT_COLOR,
+}: ThemeProviderProps) => {
+    const safeDefDark = sanitizeDarkColor(defaultDarkColor, DEFAULT_DARK_COLOR);
+    const safeDefLight = sanitizeLightColor(defaultLightColor, DEFAULT_LIGHT_COLOR);
+    const safeDefMode: Mode = defaultMode === "light" ? "light" : "dark";
 
-export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
-    const [mode, setModeState] = useState<Mode>("dark");
-    const [color, setColorState] = useState<Color>(DEFAULT_DARK_COLOR);
+    const [mode, setModeState] = useState<Mode>(safeDefMode);
+    const [color, setColorState] = useState<Color>(
+        safeDefMode === "light" ? safeDefLight : safeDefDark
+    );
 
     useEffect(() => {
         const rafId = requestAnimationFrame(() => {
-            const storedMode = localStorage.getItem(STORAGE_MODE_KEY);
-            const initialMode: Mode = storedMode === "light" ? "light" : "dark";
+            const storedMode = localStorage.getItem(THEME_STORAGE_KEYS.mode);
+            const initialMode: Mode =
+                storedMode === "light" || storedMode === "dark"
+                    ? storedMode
+                    : safeDefMode;
             const initialColor: Color =
                 initialMode === "dark"
-                    ? sanitizeDarkColor(localStorage.getItem(STORAGE_DARK_KEY))
-                    : sanitizeLightColor(localStorage.getItem(STORAGE_LIGHT_KEY));
+                    ? sanitizeDarkColor(localStorage.getItem(THEME_STORAGE_KEYS.dark), safeDefDark)
+                    : sanitizeLightColor(localStorage.getItem(THEME_STORAGE_KEYS.light), safeDefLight);
 
             setModeState(initialMode);
             setColorState(initialColor);
@@ -63,43 +75,79 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
             );
         });
         return () => cancelAnimationFrame(rafId);
+    }, [safeDefDark, safeDefLight, safeDefMode]);
+
+    const applyTheme = useCallback((newMode: Mode, newColor: Color) => {
+        document.documentElement.setAttribute("data-theme", `${newMode}-${newColor}`);
     }, []);
 
-    const applyTheme = (newMode: Mode, newColor: Color) => {
-        document.documentElement.setAttribute("data-theme", `${newMode}-${newColor}`);
-    };
+    const setMode = useCallback(
+        (newMode: Mode) => {
+            const newColor: Color =
+                newMode === "dark"
+                    ? sanitizeDarkColor(localStorage.getItem(THEME_STORAGE_KEYS.dark), safeDefDark)
+                    : sanitizeLightColor(localStorage.getItem(THEME_STORAGE_KEYS.light), safeDefLight);
 
-    const setMode = (newMode: Mode) => {
-        const newColor: Color =
-            newMode === "dark"
-                ? sanitizeDarkColor(localStorage.getItem(STORAGE_DARK_KEY))
-                : sanitizeLightColor(localStorage.getItem(STORAGE_LIGHT_KEY));
+            setModeState(newMode);
+            setColorState(newColor);
+            localStorage.setItem(THEME_STORAGE_KEYS.mode, newMode);
+            applyTheme(newMode, newColor);
+        },
+        [applyTheme, safeDefDark, safeDefLight]
+    );
 
-        setModeState(newMode);
-        setColorState(newColor);
-        localStorage.setItem(STORAGE_MODE_KEY, newMode);
-        applyTheme(newMode, newColor);
-    };
+    const setColor = useCallback(
+        (newColor: Color) => {
+            setColorState(newColor);
+            localStorage.setItem(
+                mode === "dark" ? THEME_STORAGE_KEYS.dark : THEME_STORAGE_KEYS.light,
+                newColor
+            );
+            applyTheme(mode, newColor);
+        },
+        [applyTheme, mode]
+    );
 
-    const setColor = (newColor: Color) => {
-        setColorState(newColor);
-
-        if (mode === "dark") {
-            localStorage.setItem(STORAGE_DARK_KEY, newColor);
-        } else {
-            localStorage.setItem(STORAGE_LIGHT_KEY, newColor);
-        }
-
-        applyTheme(mode, newColor);
-    };
-
-    const toggleMode = () => {
+    const toggleMode = useCallback(() => {
         setMode(mode === "dark" ? "light" : "dark");
-    };
+    }, [mode, setMode]);
+
+    const previewTheme = useCallback(
+        (nextMode: Mode, nextColor: Color) => {
+            localStorage.removeItem(THEME_STORAGE_KEYS.mode);
+            localStorage.removeItem(THEME_STORAGE_KEYS.dark);
+            localStorage.removeItem(THEME_STORAGE_KEYS.light);
+            setModeState(nextMode);
+            setColorState(nextColor);
+            applyTheme(nextMode, nextColor);
+        },
+        [applyTheme]
+    );
+
+    const resetToDefault = useCallback(() => {
+        localStorage.removeItem(THEME_STORAGE_KEYS.mode);
+        localStorage.removeItem(THEME_STORAGE_KEYS.dark);
+        localStorage.removeItem(THEME_STORAGE_KEYS.light);
+        const nextColor: Color = safeDefMode === "light" ? safeDefLight : safeDefDark;
+        setModeState(safeDefMode);
+        setColorState(nextColor);
+        applyTheme(safeDefMode, nextColor);
+    }, [applyTheme, safeDefDark, safeDefLight, safeDefMode]);
 
     return (
         <ThemeContext.Provider
-            value={{ mode, color, setMode, setColor, toggleMode }}
+            value={{
+                mode,
+                color,
+                defaultMode: safeDefMode,
+                defaultDarkColor: safeDefDark,
+                defaultLightColor: safeDefLight,
+                setMode,
+                setColor,
+                toggleMode,
+                previewTheme,
+                resetToDefault,
+            }}
         >
             {children}
         </ThemeContext.Provider>

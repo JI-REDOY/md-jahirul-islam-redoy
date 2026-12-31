@@ -5,6 +5,8 @@
  * resume URL, social links, and featured projects can all be updated from an Admin panel.
  */
 
+import type { DarkColor, LightColor, ThemeMode } from "@/lib/theme-registry";
+
 export interface SiteConfig {
     brand: {
         first: string;
@@ -39,9 +41,9 @@ export interface SiteConfig {
     metrics: { value: string; label: string }[];
     highlights: { index: string; label: string; value: string }[];
     themeDefaults: {
-        mode: "dark" | "light";
-        darkColor: "titanium" | "burgundy" | "lime" | "emerald" | "copper";
-        lightColor: "obsidian" | "burgundy" | "emerald" | "copper";
+        mode: ThemeMode;
+        darkColor: DarkColor;
+        lightColor: LightColor;
     };
     sections: {
         projects: boolean;
@@ -127,8 +129,8 @@ export const siteConfig: SiteConfig = {
     ],
     themeDefaults: {
         mode: "dark",
-        darkColor: "titanium",
-        lightColor: "obsidian",
+        darkColor: "burgundy",
+        lightColor: "burgundy",
     },
     sections: {
         projects: true,

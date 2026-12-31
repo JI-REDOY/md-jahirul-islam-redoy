@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DARK_COLOR_IDS, LIGHT_COLOR_IDS } from "./theme-registry";
 
 const safeUrl = z
     .string()
@@ -169,8 +170,8 @@ export const siteConfigSchema = z.object({
     ),
     themeDefaults: z.object({
         mode: z.enum(["dark", "light"]),
-        darkColor: z.enum(["titanium", "burgundy", "lime", "emerald", "copper"]),
-        lightColor: z.enum(["obsidian", "burgundy", "emerald", "copper"]),
+        darkColor: z.enum(DARK_COLOR_IDS),
+        lightColor: z.enum(LIGHT_COLOR_IDS),
     }),
     sections: z
         .object({

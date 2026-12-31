@@ -18,6 +18,7 @@ export interface ChatMsg {
         | "add_project"
         | "update_project"
         | "update_brand"
+        | "update_theme"
         | "add_experience"
         | "add_education"
         | "add_contact";
@@ -54,6 +55,10 @@ const STARTER_PROMPTS = [
     {
         label: "Polish Project #1",
         text: "NihongoBD project er challenges ar roadmap aro strong kore draft dew",
+    },
+    {
+        label: "Default Theme",
+        text: "Default visitor theme Matcha Cream (light mode) set kore dew",
     },
     {
         label: "Portfolio Audit",
@@ -110,6 +115,7 @@ function DraftPreviewCard({
     const isAddProj = msg.actionType === "add_project";
     const isProj = msg.actionType === "update_project";
     const isBrand = msg.actionType === "update_brand";
+    const isTheme = msg.actionType === "update_theme";
     const isExp = msg.actionType === "add_experience";
     const isEdu = msg.actionType === "add_education";
     const isContact = msg.actionType === "add_contact";
@@ -134,7 +140,9 @@ function DraftPreviewCard({
                   ? `Project #${String(d.id ?? "")} update`
                   : isBrand
                     ? "Brand copy draft"
-                    : isExp
+                    : isTheme
+                      ? "Default visitor theme"
+                      : isExp
                       ? "New experience entry"
                       : isEdu
                         ? "New education entry"
@@ -167,6 +175,26 @@ function DraftPreviewCard({
                             <p className="rounded-xl bg-[var(--bg-card-solid)] p-2.5 text-[13px] text-[var(--text-secondary)]">
                                 {d.bio2}
                             </p>
+                        )}
+                    </div>
+                )}
+
+                {isTheme && (
+                    <div className="flex flex-wrap gap-2 rounded-xl bg-[var(--bg-card-solid)] p-3 text-[12.5px]">
+                        {typeof d.mode === "string" && (
+                            <span className="rounded-full border border-[var(--border-hover)] px-2.5 py-0.5 font-mono-code text-[11px] uppercase">
+                                Mode: <strong>{d.mode}</strong>
+                            </span>
+                        )}
+                        {typeof d.darkColor === "string" && (
+                            <span className="rounded-full border border-[var(--border-hover)] px-2.5 py-0.5 font-mono-code text-[11px]">
+                                Dark: <strong className="capitalize">{d.darkColor}</strong>
+                            </span>
+                        )}
+                        {typeof d.lightColor === "string" && (
+                            <span className="rounded-full border border-[var(--border-hover)] px-2.5 py-0.5 font-mono-code text-[11px]">
+                                Light: <strong className="capitalize">{d.lightColor}</strong>
+                            </span>
                         )}
                     </div>
                 )}
@@ -362,7 +390,13 @@ function DraftPreviewCard({
                                 color: "var(--accent-fg)",
                             }}
                         >
-                            {isAddProj ? "Add & save project" : isProj ? "Apply & save project" : "Apply draft"}
+                            {isAddProj
+                                ? "Add & save project"
+                                : isProj
+                                  ? "Apply & save project"
+                                  : isTheme
+                                    ? "Apply & save default"
+                                    : "Apply draft"}
                         </button>
                         <button
                             type="button"

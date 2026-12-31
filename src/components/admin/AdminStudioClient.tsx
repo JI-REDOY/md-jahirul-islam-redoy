@@ -9,7 +9,15 @@ import { Skill } from "@/types/skill.types";
 import { Certificate } from "@/types/certificate.types";
 import { ContactLink } from "@/types/contact.types";
 import { iconPaths } from "@/components/shared/SkillIconSVG";
-import { useTheme, DarkColor, LightColor } from "@/context/ThemeContext";
+import { useTheme } from "@/context/ThemeContext";
+import {
+    DARK_THEME_SWATCHES,
+    getSwatchBackground,
+    LIGHT_THEME_SWATCHES,
+    sanitizeDarkColor,
+    sanitizeLightColor,
+    sanitizeThemeDefaults,
+} from "@/lib/theme-registry";
 import AdminLoginGate from "./AdminLoginGate";
 import AdminProjectsTab from "./AdminProjectsTab";
 import AdminCertificatesTab from "./AdminCertificatesTab";
@@ -295,28 +303,8 @@ const NAV_ITEMS: {
     },
 ];
 
-const DARK_SWATCHES: { id: DarkColor; hex: string; hex2?: string; label: string }[] = [
-    { id: "burgundy", hex: "#d9526f", label: "iPhone Burgundy" },
-    { id: "matcha", hex: "#9dc47e", hex2: "#f2ead7", label: "Matcha Cream" },
-    { id: "sky", hex: "#38bdf8", label: "Sky Blue" },
-    { id: "yellow", hex: "#facc15", label: "Solar Yellow" },
-    { id: "purple", hex: "#a855f7", label: "Royal Amethyst" },
-    { id: "titanium", hex: "#e4e4e7", label: "Titanium Noir" },
-    { id: "lime", hex: "#c8f528", label: "Neon Lime" },
-    { id: "emerald", hex: "#2dd49a", label: "Racing Emerald" },
-    { id: "copper", hex: "#e07b47", label: "Anodized Copper" },
-];
-
-const LIGHT_SWATCHES: { id: LightColor; hex: string; hex2?: string; label: string }[] = [
-    { id: "burgundy", hex: "#4d1821", label: "iPhone Burgundy" },
-    { id: "matcha", hex: "#4f7539", hex2: "#f2ead7", label: "Matcha Cream" },
-    { id: "sky", hex: "#0284c7", label: "Sky Blue" },
-    { id: "yellow", hex: "#ca8a04", label: "Solar Gold" },
-    { id: "purple", hex: "#6d28d9", label: "Royal Amethyst" },
-    { id: "obsidian", hex: "#111113", label: "Gallery Ink" },
-    { id: "emerald", hex: "#065f46", label: "Botanical Pine" },
-    { id: "copper", hex: "#9a3412", label: "Burnt Sienna" },
-];
+const DARK_SWATCHES = DARK_THEME_SWATCHES;
+const LIGHT_SWATCHES = LIGHT_THEME_SWATCHES;
 
 const ICON_OPTIONS = Object.keys(iconPaths);
 
@@ -354,7 +342,7 @@ export default function AdminStudioClient({
     slug: string;
     initialAuthenticated: boolean;
 }) {
-    const { mode, color, setColor, toggleMode } = useTheme();
+    const { mode, color, setColor, toggleMode, previewTheme } = useTheme();
     const isLight = mode === "light";
 
     const [authed, setAuthed] = useState(initialAuthenticated);
@@ -902,6 +890,35 @@ export default function AdminStudioClient({
             setTab("about");
             setAboutSubTab("bio");
             notify("Bio draft applied! Click Save About & CV (Ctrl+S).");
+        } else if (msg.actionType === "update_theme" && siteConfig) {
+            const cur = sanitizeThemeDefaults(siteConfig.themeDefaults);
+            const nextDefaults = {
+                mode:
+                    msg.draft.mode === "dark" || msg.draft.mode === "light"
+                        ? msg.draft.mode
+                        : cur.mode,
+                darkColor:
+                    typeof msg.draft.darkColor === "string"
+                        ? sanitizeDarkColor(msg.draft.darkColor, cur.darkColor)
+                        : cur.darkColor,
+                lightColor:
+                    typeof msg.draft.lightColor === "string"
+                        ? sanitizeLightColor(msg.draft.lightColor, cur.lightColor)
+                        : cur.lightColor,
+            };
+            const prevConfig = siteConfig;
+            const nextConfig: SiteConfig = { ...siteConfig, themeDefaults: nextDefaults };
+            setSiteConfig(nextConfig);
+            const ok = await saveSiteConfig(nextConfig);
+            if (ok) {
+                notify(
+                    `Default theme saved: ${nextDefaults.mode.toUpperCase()} · ${
+                        nextDefaults.mode === "light" ? nextDefaults.lightColor : nextDefaults.darkColor
+                    }!`
+                );
+            } else {
+                setSiteConfig(prevConfig);
+            }
         } else if (msg.actionType === "update_brand" && siteConfig) {
             setSiteConfig({
                 ...siteConfig,
@@ -1480,15 +1497,15 @@ export default function AdminStudioClient({
                         <div className="hidden items-center gap-0.5 rounded-full border border-[var(--border-hover)] bg-[var(--surface-recessed)] p-1 sm:flex">
                             {swatches.map((sw) => (
                                 <button
-                                    key={sw.id}
+                                    key={sw.value}
                                     type="button"
                                     title={`${sw.label} accent`}
                                     aria-label={`Switch to ${sw.label}`}
-                                    onClick={() => setColor(sw.id)}
+                                    onClick={() => setColor(sw.value)}
                                     className="flex h-5 w-5 items-center justify-center rounded-full transition-transform hover:scale-110 xl:h-6 xl:w-6"
                                     style={{
                                         boxShadow:
-                                            color === sw.id
+                                            color === sw.value
                                                 ? "0 0 0 1.5px var(--text-primary)"
                                                 : "none",
                                     }}
@@ -1496,9 +1513,7 @@ export default function AdminStudioClient({
                                     <span
                                         className="h-3 w-3 rounded-full xl:h-3.5 xl:w-3.5"
                                         style={{
-                                            background: sw.hex2
-                                                ? `linear-gradient(135deg, ${sw.hex} 50%, ${sw.hex2} 50%)`
-                                                : sw.hex,
+                                            background: getSwatchBackground(sw),
                                         }}
                                     />
                                 </button>
@@ -1774,6 +1789,161 @@ export default function AdminStudioClient({
                                                 })}
                                             </div>
                                         </div>
+
+                                        {/* Default Visitor Theme Control (MongoDB Auto-Save Live!) */}
+                                        {(() => {
+                                            const td = sanitizeThemeDefaults(siteConfig.themeDefaults);
+                                            const activeDarkLabel =
+                                                DARK_SWATCHES.find((s) => s.value === td.darkColor)?.label || td.darkColor;
+                                            const activeLightLabel =
+                                                LIGHT_SWATCHES.find((s) => s.value === td.lightColor)?.label || td.lightColor;
+
+                                            const saveDefaultTheme = async (patch: Partial<SiteConfig["themeDefaults"]>) => {
+                                                const prevConfig = siteConfig;
+                                                const nextDefaults = { ...td, ...patch };
+                                                const nextConfig: SiteConfig = {
+                                                    ...siteConfig,
+                                                    themeDefaults: nextDefaults,
+                                                };
+                                                setSiteConfig(nextConfig);
+                                                const ok = await saveSiteConfig(nextConfig);
+                                                if (ok) {
+                                                    const chosen =
+                                                        nextDefaults.mode === "light"
+                                                            ? nextDefaults.lightColor
+                                                            : nextDefaults.darkColor;
+                                                    notify(`Default visitor theme saved: ${nextDefaults.mode.toUpperCase()} · ${chosen}`);
+                                                } else {
+                                                    setSiteConfig(prevConfig);
+                                                }
+                                            };
+
+                                            return (
+                                                <div className="shrink-0 rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] p-4 sm:px-5">
+                                                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                                        <div>
+                                                            <h2 className="font-heading text-sm font-bold text-[var(--text-primary)]">
+                                                                Default Visitor Theme
+                                                            </h2>
+                                                            <p className="text-[11.5px] text-[var(--text-muted)]">
+                                                                Notun visitor ra ei colour e website dekhbe; client nijer Navbar thekeo change korte parbe.
+                                                            </p>
+                                                        </div>
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <span className="rounded-full border border-[var(--border-hover)] bg-[var(--surface-recessed)] px-2.5 py-0.5 font-mono-code text-[10px] font-semibold text-[var(--text-secondary)]">
+                                                                Active: {td.mode.toUpperCase()} &middot;{" "}
+                                                                {td.mode === "light" ? activeLightLabel : activeDarkLabel}
+                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    const targetColor =
+                                                                        td.mode === "light" ? td.lightColor : td.darkColor;
+                                                                    previewTheme(td.mode, targetColor);
+                                                                    notify("Previewing exact default visitor theme!");
+                                                                }}
+                                                                className="rounded-full border border-[var(--accent)]/45 bg-[var(--accent-soft)] px-2.5 py-0.5 font-mono-code text-[10px] font-bold uppercase tracking-wider text-accent transition-opacity hover:opacity-85"
+                                                            >
+                                                                Preview Default
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="grid gap-3 xl:grid-cols-12">
+                                                        {/* Default Mode Toggle */}
+                                                        <div className="flex flex-col gap-1.5 xl:col-span-3">
+                                                            <span className="font-mono-code text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                                                Default Mode
+                                                            </span>
+                                                            <div className="inline-flex w-fit items-center gap-1 rounded-full border border-[var(--border-hover)] bg-[var(--surface-recessed)] p-1">
+                                                                {(["dark", "light"] as const).map((m) => {
+                                                                    const on = td.mode === m;
+                                                                    return (
+                                                                        <button
+                                                                            key={m}
+                                                                            type="button"
+                                                                            aria-pressed={on}
+                                                                            onClick={() => saveDefaultTheme({ mode: m })}
+                                                                            className="rounded-full px-3.5 py-1 font-mono-code text-[10.5px] font-bold uppercase tracking-wider transition-colors"
+                                                                            style={{
+                                                                                backgroundColor: on ? "var(--accent)" : "transparent",
+                                                                                color: on ? "var(--accent-fg)" : "var(--text-secondary)",
+                                                                            }}
+                                                                        >
+                                                                            {m}
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Default Dark Color */}
+                                                        <div className="flex flex-col gap-1.5 xl:col-span-5">
+                                                            <span className="font-mono-code text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                                                Dark Default &middot; <span className="text-[var(--text-primary)]">{activeDarkLabel}</span>
+                                                            </span>
+                                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                                {DARK_SWATCHES.map((sw) => {
+                                                                    const active = td.darkColor === sw.value;
+                                                                    return (
+                                                                        <button
+                                                                            key={sw.value}
+                                                                            type="button"
+                                                                            title={`Default dark: ${sw.label}`}
+                                                                            aria-label={`Set default dark theme to ${sw.label}`}
+                                                                            aria-pressed={active}
+                                                                            onClick={() => saveDefaultTheme({ darkColor: sw.value })}
+                                                                            className="flex h-7 w-7 items-center justify-center rounded-full border transition-transform hover:scale-110"
+                                                                            style={{
+                                                                                borderColor: active ? "var(--text-primary)" : "var(--border-hover)",
+                                                                                boxShadow: active ? "0 0 0 2px var(--accent-soft)" : "none",
+                                                                            }}
+                                                                        >
+                                                                            <span
+                                                                                className="h-4 w-4 rounded-full"
+                                                                                style={{ background: getSwatchBackground(sw) }}
+                                                                            />
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Default Light Color */}
+                                                        <div className="flex flex-col gap-1.5 xl:col-span-4">
+                                                            <span className="font-mono-code text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                                                Light Default &middot; <span className="text-[var(--text-primary)]">{activeLightLabel}</span>
+                                                            </span>
+                                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                                {LIGHT_SWATCHES.map((sw) => {
+                                                                    const active = td.lightColor === sw.value;
+                                                                    return (
+                                                                        <button
+                                                                            key={sw.value}
+                                                                            type="button"
+                                                                            title={`Default light: ${sw.label}`}
+                                                                            aria-label={`Set default light theme to ${sw.label}`}
+                                                                            aria-pressed={active}
+                                                                            onClick={() => saveDefaultTheme({ lightColor: sw.value })}
+                                                                            className="flex h-7 w-7 items-center justify-center rounded-full border transition-transform hover:scale-110"
+                                                                            style={{
+                                                                                borderColor: active ? "var(--text-primary)" : "var(--border-hover)",
+                                                                                boxShadow: active ? "0 0 0 2px var(--accent-soft)" : "none",
+                                                                            }}
+                                                                        >
+                                                                            <span
+                                                                                className="h-4 w-4 rounded-full"
+                                                                                style={{ background: getSwatchBackground(sw) }}
+                                                                            />
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
 
                                         {/* Bottom Balanced 2-Column Cockpit */}
                                         <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-12">

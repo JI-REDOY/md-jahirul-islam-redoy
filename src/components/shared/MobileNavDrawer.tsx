@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useTheme, DarkColor, LightColor, Color } from "@/context/ThemeContext";
+import { useTheme, Color } from "@/context/ThemeContext";
+import { DARK_THEME_SWATCHES, LIGHT_THEME_SWATCHES } from "@/lib/theme-registry";
 import { usePortfolio } from "./PortfolioProvider";
 import ModeToggle from "./ModeToggle";
 import VisitCounter from "./VisitCounter";
@@ -25,28 +26,8 @@ const ITEMS: (MobileNavItem & { toggleKey?: "projects" | "skills" | "certificate
     { code: "05", label: "Contact", hint: "Direct dispatch & socials", href: "/#contact", sectionId: "contact", toggleKey: "contact" },
 ];
 
-const DARK_SWATCHES: { value: DarkColor; label: string; short: string; color: string; color2: string }[] = [
-    { value: "burgundy", label: "iPhone Burgundy", short: "Burgundy", color: "#D9526F", color2: "#4D1821" },
-    { value: "matcha", label: "Matcha Cream", short: "Matcha", color: "#9DC47E", color2: "#F2EAD7" },
-    { value: "sky", label: "Sky Blue", short: "Sky", color: "#38BDF8", color2: "#0284C7" },
-    { value: "yellow", label: "Solar Yellow", short: "Yellow", color: "#FACC15", color2: "#CA8A04" },
-    { value: "purple", label: "Royal Amethyst", short: "Purple", color: "#A855F7", color2: "#6D28D9" },
-    { value: "titanium", label: "Titanium Noir", short: "Titanium", color: "#F4F4F5", color2: "#A1A1AA" },
-    { value: "lime", label: "Neon Lime", short: "Lime", color: "#C8F528", color2: "#84CC16" },
-    { value: "emerald", label: "Racing Emerald", short: "Emerald", color: "#2DD49A", color2: "#059669" },
-    { value: "copper", label: "Anodized Copper", short: "Copper", color: "#E07B47", color2: "#9A3412" },
-];
-
-const LIGHT_SWATCHES: { value: LightColor; label: string; short: string; color: string; color2: string }[] = [
-    { value: "burgundy", label: "iPhone Burgundy", short: "Burgundy", color: "#4D1821", color2: "#7A2332" },
-    { value: "matcha", label: "Matcha Cream", short: "Matcha", color: "#4F7539", color2: "#F2EAD7" },
-    { value: "sky", label: "Sky Blue", short: "Sky", color: "#0284C7", color2: "#0369A1" },
-    { value: "yellow", label: "Solar Gold", short: "Yellow", color: "#CA8A04", color2: "#A16207" },
-    { value: "purple", label: "Royal Amethyst", short: "Purple", color: "#6D28D9", color2: "#9333EA" },
-    { value: "obsidian", label: "Gallery Ink", short: "Ink", color: "#111113", color2: "#3F3F46" },
-    { value: "emerald", label: "Botanical Pine", short: "Pine", color: "#065F46", color2: "#047857" },
-    { value: "copper", label: "Burnt Sienna", short: "Sienna", color: "#9A3412", color2: "#C2410C" },
-];
+const DARK_SWATCHES = DARK_THEME_SWATCHES;
+const LIGHT_SWATCHES = LIGHT_THEME_SWATCHES;
 
 function socialIcon(platform: string) {
     switch (platform) {

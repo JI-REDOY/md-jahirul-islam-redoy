@@ -10,6 +10,12 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import { PortfolioProvider } from "@/components/shared/PortfolioProvider";
 import PublicChromeShell from "@/components/shared/PublicChromeShell";
 import { getPortfolioBundleCached, PortfolioBundle } from "@/lib/portfolio-data";
+import {
+    DARK_COLOR_IDS,
+    LIGHT_COLOR_IDS,
+    sanitizeThemeDefaults,
+    THEME_STORAGE_KEYS,
+} from "@/lib/theme-registry";
 import { certificates as staticCertificates } from "@/data/certificates";
 
 const SITE_URL = "https://md-jahirul-islam-redoy.vercel.app";
@@ -166,19 +172,11 @@ export const metadata: Metadata = {
     },
 };
 
-const themeScript = `
-  (function() {
-    try {
-      var mode = localStorage.getItem('jiredoy-v4-mode') === 'light' ? 'light' : 'dark';
-      var rawDark = localStorage.getItem('jiredoy-v4-dark-color');
-      var rawLight = localStorage.getItem('jiredoy-v4-light-color');
-      var darkSet = { burgundy: 'burgundy', matcha: 'matcha', sky: 'sky', yellow: 'yellow', purple: 'purple', titanium: 'titanium', lime: 'lime', emerald: 'emerald', copper: 'copper' };
-      var lightSet = { burgundy: 'burgundy', matcha: 'matcha', sky: 'sky', yellow: 'yellow', purple: 'purple', obsidian: 'obsidian', emerald: 'emerald', copper: 'copper' };
-      var color = mode === 'dark' ? (darkSet[rawDark] || 'burgundy') : (lightSet[rawLight] || 'burgundy');
-      document.documentElement.setAttribute('data-theme', mode + '-' + color);
-    } catch (e) {}
-  })();
-`;
+function buildThemeScript(defaults: ReturnType<typeof sanitizeThemeDefaults>): string {
+    const darkList = JSON.stringify(DARK_COLOR_IDS);
+    const lightList = JSON.stringify(LIGHT_COLOR_IDS);
+    return `(function(){try{var dMode=${JSON.stringify(defaults.mode)};var dDark=${JSON.stringify(defaults.darkColor)};var dLight=${JSON.stringify(defaults.lightColor)};var sm=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEYS.mode)});var mode=(sm==='light'||sm==='dark')?sm:dMode;var rawD=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEYS.dark)});var rawL=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEYS.light)});var ds=${darkList};var ls=${lightList};var c=mode==='dark'?(ds.indexOf(rawD)>=0?rawD:dDark):(ls.indexOf(rawL)>=0?rawL:dLight);document.documentElement.setAttribute('data-theme',mode+'-'+c);}catch(e){}})();`;
+}
 
 function buildJsonLdGraph(bundle: PortfolioBundle) {
     const base = (bundle.siteConfig.seo?.siteUrl || SITE_URL).replace(/\/+$/, "");
@@ -364,16 +362,20 @@ export default async function RootLayout({
 }>) {
     const bundle = await getPortfolioBundleCached();
     const jsonLdGraph = buildJsonLdGraph(bundle);
+    const themeDefaults = sanitizeThemeDefaults(bundle.siteConfig.themeDefaults);
+    const ssrTheme = `${themeDefaults.mode}-${
+        themeDefaults.mode === "light" ? themeDefaults.lightColor : themeDefaults.darkColor
+    }`;
 
     return (
         <html
             lang="en"
-            data-theme="dark-burgundy"
+            data-theme={ssrTheme}
             className={`${orbitron.variable} ${chakraPetch.variable} ${outfit.variable} ${jetbrainsMono.variable} h-full antialiased`}
             suppressHydrationWarning
         >
             <head>
-                <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+                <script dangerouslySetInnerHTML={{ __html: buildThemeScript(themeDefaults) }} />
                 <script
                     type="application/ld+json"
                     dangerouslySetInnerHTML={{
@@ -382,7 +384,11 @@ export default async function RootLayout({
                 />
             </head>
             <body className="relative flex min-h-full flex-col overflow-x-clip bg-[var(--bg-primary)] text-[var(--text-primary)]">
-                <ThemeProvider>
+                <ThemeProvider
+                    defaultMode={themeDefaults.mode}
+                    defaultDarkColor={themeDefaults.darkColor}
+                    defaultLightColor={themeDefaults.lightColor}
+                >
                     <PortfolioProvider
                         version={bundle.version}
                         value={{

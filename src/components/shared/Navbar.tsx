@@ -3,7 +3,12 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useTheme, DarkColor, LightColor } from "@/context/ThemeContext";
+import { useTheme } from "@/context/ThemeContext";
+import {
+    DARK_THEME_SWATCHES,
+    getSwatchBackground,
+    LIGHT_THEME_SWATCHES,
+} from "@/lib/theme-registry";
 import ModeToggle from "./ModeToggle";
 import MobileNavDrawer from "./MobileNavDrawer";
 import VisitCounter from "./VisitCounter";
@@ -19,28 +24,8 @@ const ALL_NAV_LINKS = [
     { label: "Contact", href: "/#contact", sectionId: "contact", toggleKey: "contact" as const },
 ];
 
-const darkSwatches: { value: DarkColor; label: string; color: string; color2?: string }[] = [
-    { value: "burgundy", label: "iPhone Burgundy", color: "#D9526F" },
-    { value: "matcha", label: "Matcha Cream", color: "#9DC47E", color2: "#F2EAD7" },
-    { value: "sky", label: "Sky Blue", color: "#38BDF8" },
-    { value: "yellow", label: "Solar Yellow", color: "#FACC15" },
-    { value: "purple", label: "Royal Amethyst", color: "#A855F7" },
-    { value: "titanium", label: "Titanium Noir", color: "#F4F4F5" },
-    { value: "lime", label: "Neon Lime", color: "#C8F528" },
-    { value: "emerald", label: "Racing Emerald", color: "#2DD49A" },
-    { value: "copper", label: "Anodized Copper", color: "#E07B47" },
-];
-
-const lightSwatches: { value: LightColor; label: string; color: string; color2?: string }[] = [
-    { value: "burgundy", label: "iPhone Burgundy", color: "#4D1821" },
-    { value: "matcha", label: "Matcha Cream", color: "#4F7539", color2: "#F2EAD7" },
-    { value: "sky", label: "Sky Blue", color: "#0284C7" },
-    { value: "yellow", label: "Solar Gold", color: "#CA8A04" },
-    { value: "purple", label: "Royal Amethyst", color: "#6D28D9" },
-    { value: "obsidian", label: "Gallery Ink", color: "#111113" },
-    { value: "emerald", label: "Botanical Pine", color: "#065F46" },
-    { value: "copper", label: "Burnt Sienna", color: "#9A3412" },
-];
+const darkSwatches = DARK_THEME_SWATCHES;
+const lightSwatches = LIGHT_THEME_SWATCHES;
 
 const degreeMarks = [
     { pct: 0, label: "000°" },
@@ -374,9 +359,7 @@ const Navbar = () => {
                                                     : "opacity-70 hover:opacity-100"
                                             }`}
                                             style={{
-                                                background: sw.color2
-                                                    ? `linear-gradient(135deg, ${sw.color} 50%, ${sw.color2} 50%)`
-                                                    : sw.color,
+                                                background: getSwatchBackground(sw),
                                                 boxShadow: isActive
                                                     ? `0 0 0 2px var(--bg-card-solid), 0 0 0 3.2px ${sw.color}, 0 0 9px ${sw.color}`
                                                     : "none",
