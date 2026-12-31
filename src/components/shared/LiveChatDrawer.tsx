@@ -668,41 +668,39 @@ export default function LiveChatDrawer() {
                                 </p>
                             )}
                             <div className="flex items-end gap-2">
-                                <textarea
-                                    rows={2}
-                                    maxLength={1500}
-                                    value={draft}
-                                    onChange={(e) => setDraft(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === "Enter" && !e.shiftKey) {
-                                            e.preventDefault();
-                                            void handleSend();
-                                        }
-                                    }}
-                                    placeholder="Type a message..."
-                                    className="max-h-28 flex-1 resize-none rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-primary)] px-3.5 py-2.5 text-[16px] leading-snug text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent)] sm:text-[13px]"
-                                />
+                                <div className="flex min-h-[40px] flex-1 items-center rounded-[22px] border border-[var(--border-color)] bg-[var(--bg-primary)] px-4 py-1.5 transition-colors duration-150 focus-within:border-[var(--accent)]/60">
+                                    <textarea
+                                        rows={1}
+                                        maxLength={1500}
+                                        value={draft}
+                                        onChange={(e) => setDraft(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter" && !e.shiftKey) {
+                                                e.preventDefault();
+                                                void handleSend();
+                                            }
+                                        }}
+                                        placeholder="Message Redoy..."
+                                        className="composer-input max-h-28 w-full resize-none border-0 bg-transparent text-[16px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/85 sm:text-[13px]"
+                                    />
+                                </div>
                                 <button
                                     type="submit"
                                     disabled={sending || !draft.trim()}
                                     aria-label="Send message"
-                                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-opacity hover:opacity-90 disabled:opacity-40"
-                                    style={{
-                                        backgroundColor: "var(--accent)",
-                                        color: "var(--accent-fg)",
-                                    }}
+                                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all duration-150 active:scale-90 disabled:cursor-default disabled:bg-[var(--surface-recessed)] disabled:text-[var(--text-muted)]/55 disabled:shadow-none"
+                                    style={
+                                        !sending && draft.trim()
+                                            ? {
+                                                  backgroundColor: "var(--accent)",
+                                                  color: "var(--accent-fg)",
+                                                  boxShadow: "0 4px 14px -3px var(--accent-glow)",
+                                              }
+                                            : undefined
+                                    }
                                 >
-                                    <svg
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="2.3"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        className="h-4 w-4"
-                                    >
-                                        <path d="m22 2-7 20-4-9-9-4Z" />
-                                        <path d="M22 2 11 13" />
+                                    <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" className="translate-x-[-0.5px] translate-y-[0.5px]">
+                                        <path d="M2.6 3.3a1 1 0 0 1 1.1-.2l17.4 8a1 1 0 0 1 0 1.8l-17.4 8a1 1 0 0 1-1.36-1.22l2.22-6.66H12a1 1 0 1 0 0-2H4.56L2.34 4.36a1 1 0 0 1 .26-1.06Z" />
                                     </svg>
                                 </button>
                             </div>

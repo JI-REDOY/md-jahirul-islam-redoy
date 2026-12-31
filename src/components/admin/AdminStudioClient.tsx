@@ -24,7 +24,8 @@ import AdminProjectsTab from "./AdminProjectsTab";
 import AdminCertificatesTab from "./AdminCertificatesTab";
 import AdminIdCardTab from "./AdminIdCardTab";
 import AdminLiveChatTab from "./AdminLiveChatTab";
-import AdminChatDock, { ChatMsg } from "./AdminChatDock";
+import AdminPager from "./AdminPager";
+import AdminChatDock, { ChatImageAttachment, ChatMsg } from "./AdminChatDock";
 import TiltCard3D from "./TiltCard3D";
 import { broadcastPortfolioUpdate } from "@/lib/live-sync";
 import { getDhakaYear } from "@/lib/date-utils";
@@ -216,7 +217,7 @@ function makeWelcomeMsg(): ChatMsg {
         role: "assistant",
         timestamp: nowStamp(),
         actionType: "none",
-        text: "Hi! Ami tomar Gemini Copilot. Bangla ba English e bolo — notun project add (GitHub link dileo hobe!), skill add icon soho, bio rewrite, ba Hero wordmark change — shob 1 click e live save hobe.",
+        text: "Hi! Ami Nimo — tomar personal AI assistant. Bangla ba English e type koro, mic diye kotha bolo, ba screenshot/image upload koro! Project, skill, bio, theme sob 1 click e live save kore dibo.",
     };
 }
 
@@ -342,8 +343,8 @@ const NAV_ITEMS: {
     },
     {
         id: "assistant",
-        label: "AI Chat",
-        subtitle: "Full-screen Gemini Copilot messenger",
+        label: "Nimo AI",
+        subtitle: "Voice, image vision & portfolio assistant",
         icon: (
             <svg width={18} height={18} viewBox="0 0 24 24" fill="currentColor">
                 <path d={iconPaths.googlegemini} />
@@ -459,6 +460,12 @@ export default function AdminStudioClient({
     const [sessions, setSessions] = useState<SessionItem[]>([]);
     const [auditFilter, setAuditFilter] = useState<"all" | "warn" | "danger">("all");
     const [auditSearch, setAuditSearch] = useState("");
+    const [auditPage, setAuditPage] = useState(1);
+    const [sessionsPage, setSessionsPage] = useState(1);
+    const [skillsPage, setSkillsPage] = useState(1);
+    const [contactsPage, setContactsPage] = useState(1);
+    const [eduPage, setEduPage] = useState(1);
+    const [expPage, setExpPage] = useState(1);
     const [manualChatId, setManualChatId] = useState("");
     const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
     const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -1039,14 +1046,16 @@ export default function AdminStudioClient({
         await loadSecurity();
     };
 
-    const handleAssistantSend = async (text: string) => {
+    const handleAssistantSend = async (text: string, image?: ChatImageAttachment | null) => {
         const cleaned = text.trim();
-        if (!cleaned) return;
+        if (!cleaned && !image) return;
+        const promptText = cleaned || "Ei image ta dekhe analyze kore bolo.";
         const userMsg: ChatMsg = {
             id: `u-${Date.now()}`,
             role: "user",
-            text: cleaned,
+            text: promptText,
             timestamp: nowStamp(),
+            ...(image ? { imageDataUrl: image.dataUrl, imageName: image.name } : {}),
         };
         setChatMessages((prev) => [...prev, userMsg]);
         setChatBusy(true);
@@ -1057,7 +1066,19 @@ export default function AdminStudioClient({
             const res = await fetch("/api/admin/ai/assistant", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ message: cleaned, history: recentHistory }),
+                body: JSON.stringify({
+                    message: promptText,
+                    history: recentHistory,
+                    ...(image
+                        ? {
+                              image: {
+                                  base64: image.base64,
+                                  mimeType: image.mimeType,
+                                  name: image.name,
+                              },
+                          }
+                        : {}),
+                }),
             });
             const data = await res.json();
             if (!res.ok) {
@@ -1067,7 +1088,7 @@ export default function AdminStudioClient({
                         id: `e-${Date.now()}`,
                         role: "assistant",
                         timestamp: nowStamp(),
-                        text: data.error || "Assistant error.",
+                        text: data.error || "Nimo encountered an error.",
                     },
                 ]);
                 return;
@@ -1090,7 +1111,7 @@ export default function AdminStudioClient({
                     id: `n-${Date.now()}`,
                     role: "assistant",
                     timestamp: nowStamp(),
-                    text: "Network error contacting Gemini Copilot.",
+                    text: "Network error contacting Nimo.",
                 },
             ]);
         } finally {
@@ -1648,7 +1669,7 @@ export default function AdminStudioClient({
         dirtyFlags.contacts;
 
     return (
-        <div className="skills-bp-grid flex min-h-screen w-full bg-[var(--bg-primary)] text-[var(--text-primary)] lg:h-dvh lg:overflow-hidden">
+        <div className="skills-bp-grid flex min-h-dvh w-full overflow-x-clip bg-[var(--bg-primary)] text-[var(--text-primary)] lg:h-dvh lg:overflow-hidden">
             {/* Desktop Fixed Left Sidebar */}
             <aside className="hidden h-full w-[224px] shrink-0 border-r border-[var(--border-hover)] bg-[var(--bg-card-solid)]/95 backdrop-blur-xl lg:block 2xl:w-[244px]">
                 {renderSidebarContent()}
@@ -1670,8 +1691,8 @@ export default function AdminStudioClient({
 
             {/* Main Right Shell (Top Command Bar + Stage + Docked AI Chat) */}
             <div className="flex min-w-0 flex-1 flex-col lg:h-full lg:min-h-0">
-                {/* 64px Top Command Bar */}
-                <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hover)] bg-[var(--bg-glass)] px-4 backdrop-blur-xl sm:px-6">
+                {/* 64px Fixed/Sticky Top Command Bar (stays pinned on mobile & desktop!) */}
+                <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2.5 border-b border-[var(--border-hover)] bg-[var(--bg-card-solid)]/95 px-3.5 backdrop-blur-xl sm:h-16 sm:gap-3 sm:px-6">
                     <div className="flex min-w-0 items-center gap-3">
                         <button
                             type="button"
@@ -1791,7 +1812,7 @@ export default function AdminStudioClient({
                                     <svg width={13} height={13} viewBox="0 0 24 24" fill="currentColor">
                                         <path d={iconPaths.googlegemini} />
                                     </svg>
-                                    <span>AI Chat</span>
+                                    <span>Nimo</span>
                                 </button>
                                 <button
                                     type="button"
@@ -1801,7 +1822,7 @@ export default function AdminStudioClient({
                                     <svg width={13} height={13} viewBox="0 0 24 24" fill="currentColor">
                                         <path d={iconPaths.googlegemini} />
                                     </svg>
-                                    <span>AI</span>
+                                    <span>Nimo</span>
                                 </button>
                             </>
                         )}
@@ -1809,9 +1830,9 @@ export default function AdminStudioClient({
                 </header>
 
                 {/* Main Split Area: Stage + Persistent AI Chat Dock */}
-                <div className="flex min-h-0 flex-1 overflow-hidden">
+                <div className="flex min-h-0 min-w-0 flex-1 overflow-x-clip lg:overflow-hidden">
                     {/* Scroll-Contained Active Workspace Stage */}
-                    <main className="studio-scroll min-w-0 flex-1 overflow-y-auto p-3.5 sm:p-4 lg:p-3.5 xl:p-4">
+                    <main className="studio-scroll min-w-0 flex-1 overflow-x-clip overflow-y-auto p-3.5 pb-20 sm:p-4 lg:p-3.5 lg:pb-3.5 xl:p-4">
                         {loading || !siteConfig || !aboutData ? (
                             <div className="flex h-full min-h-[280px] items-center justify-center rounded-[24px] border border-[var(--border-color)] bg-[var(--bg-card-solid)] text-sm text-[var(--text-muted)]">
                                 Loading Studio workspace...
@@ -2705,7 +2726,10 @@ export default function AdminStudioClient({
                                                     <button
                                                         key={cat}
                                                         type="button"
-                                                        onClick={() => setSkillFilter(cat)}
+                                                        onClick={() => {
+                                                            setSkillFilter(cat);
+                                                            setSkillsPage(1);
+                                                        }}
                                                         className="rounded-full px-3 py-1 text-xs font-semibold transition-colors"
                                                         style={{
                                                             backgroundColor:
@@ -2817,8 +2841,18 @@ export default function AdminStudioClient({
                                             </button>
                                         </form>
 
-                                        <div className="studio-scroll grid min-h-0 flex-1 auto-rows-max gap-3 overflow-y-auto p-5 sm:grid-cols-2 xl:grid-cols-3">
-                                            {filteredSkills.map(({ sk, idx }) => {
+                                        {(() => {
+                                            const SKILLS_PAGE_SIZE = 6;
+                                            const totalSkillPages = Math.max(1, Math.ceil(filteredSkills.length / SKILLS_PAGE_SIZE));
+                                            const safeSkillsPage = Math.min(skillsPage, totalSkillPages);
+                                            const pagedSkills = filteredSkills.slice(
+                                                (safeSkillsPage - 1) * SKILLS_PAGE_SIZE,
+                                                safeSkillsPage * SKILLS_PAGE_SIZE
+                                            );
+                                            return (
+                                                <>
+                                                    <div className="grid min-h-0 flex-1 auto-rows-max gap-3 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
+                                                        {pagedSkills.map(({ sk, idx }) => {
                                                 const path = sk.iconPath || iconPaths[sk.icon];
                                                 const rowKey = skillRowIds[idx] ?? `skill-idx-${idx}`;
                                                 return (
@@ -2906,7 +2940,21 @@ export default function AdminStudioClient({
                                                     </div>
                                                 );
                                             })}
-                                        </div>
+                                                    </div>
+                                                    {filteredSkills.length > SKILLS_PAGE_SIZE && (
+                                                        <div className="px-4 pb-3.5 sm:px-5">
+                                                            <AdminPager
+                                                                page={safeSkillsPage}
+                                                                totalItems={filteredSkills.length}
+                                                                pageSize={SKILLS_PAGE_SIZE}
+                                                                onPageChange={setSkillsPage}
+                                                                label="skills"
+                                                            />
+                                                        </div>
+                                                    )}
+                                                </>
+                                            );
+                                        })()}
                                     </div>
                                 )}
 
@@ -3154,8 +3202,18 @@ export default function AdminStudioClient({
                                                             + Add Education
                                                         </button>
                                                     </div>
-                                                    <div className="grid gap-3 md:grid-cols-2">
-                                                        {aboutData.education.map((edu, idx) => (
+                                                    {(() => {
+                                                        const EDU_PAGE_SIZE = 2;
+                                                        const totalEduPages = Math.max(1, Math.ceil(aboutData.education.length / EDU_PAGE_SIZE));
+                                                        const safeEduPage = Math.min(eduPage, totalEduPages);
+                                                        const startEdu = (safeEduPage - 1) * EDU_PAGE_SIZE;
+                                                        const pagedEdu = aboutData.education.slice(startEdu, startEdu + EDU_PAGE_SIZE);
+                                                        return (
+                                                            <>
+                                                                <div className="grid gap-3 md:grid-cols-2">
+                                                                    {pagedEdu.map((edu, localIdx) => {
+                                                                        const idx = startEdu + localIdx;
+                                                                        return (
                                                             <div key={idx} className="flex flex-col gap-2.5 rounded-2xl border border-[var(--border-color)] bg-[var(--surface-recessed)] p-4">
                                                                 <div className="flex items-center justify-between">
                                                                     <span className="text-xs font-semibold text-accent">Entry #{idx + 1}</span>
@@ -3177,8 +3235,19 @@ export default function AdminStudioClient({
                                                                     <input value={edu.grade} onChange={(e) => setAboutData({ ...aboutData, education: aboutData.education.map((x, i) => (i === idx ? { ...x, grade: e.target.value } : x)) })} placeholder="Grade" className="h-10 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-solid)] px-3 text-sm" />
                                                                 </div>
                                                             </div>
-                                                        ))}
-                                                    </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                                <AdminPager
+                                                                    page={safeEduPage}
+                                                                    totalItems={aboutData.education.length}
+                                                                    pageSize={EDU_PAGE_SIZE}
+                                                                    onPageChange={setEduPage}
+                                                                    label="entries"
+                                                                />
+                                                            </>
+                                                        );
+                                                    })()}
                                                 </div>
                                             )}
 
@@ -3193,8 +3262,18 @@ export default function AdminStudioClient({
                                                             + Add Experience
                                                         </button>
                                                     </div>
-                                                    <div className="grid gap-3 md:grid-cols-2">
-                                                        {aboutData.experience.map((exp, idx) => (
+                                                    {(() => {
+                                                        const EXP_PAGE_SIZE = 2;
+                                                        const totalExpPages = Math.max(1, Math.ceil(aboutData.experience.length / EXP_PAGE_SIZE));
+                                                        const safeExpPage = Math.min(expPage, totalExpPages);
+                                                        const startExp = (safeExpPage - 1) * EXP_PAGE_SIZE;
+                                                        const pagedExp = aboutData.experience.slice(startExp, startExp + EXP_PAGE_SIZE);
+                                                        return (
+                                                            <>
+                                                                <div className="grid gap-3 md:grid-cols-2">
+                                                                    {pagedExp.map((exp, localIdx) => {
+                                                                        const idx = startExp + localIdx;
+                                                                        return (
                                                             <div key={idx} className="flex flex-col gap-2.5 rounded-2xl border border-[var(--border-color)] bg-[var(--surface-recessed)] p-4">
                                                                 <div className="flex items-center justify-between gap-2">
                                                                     <span className="text-xs font-semibold text-accent">Role #{idx + 1}</span>
@@ -3259,8 +3338,19 @@ export default function AdminStudioClient({
                                                                 </div>
                                                                 <textarea rows={3} value={exp.bullets.join("\n")} onChange={(e) => setAboutData({ ...aboutData, experience: aboutData.experience.map((x, i) => (i === idx ? { ...x, bullets: e.target.value.split("\n").filter(Boolean) } : x)) })} placeholder="One bullet per line" className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-solid)] p-3 text-sm leading-relaxed" />
                                                             </div>
-                                                        ))}
-                                                    </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                                <AdminPager
+                                                                    page={safeExpPage}
+                                                                    totalItems={aboutData.experience.length}
+                                                                    pageSize={EXP_PAGE_SIZE}
+                                                                    onPageChange={setExpPage}
+                                                                    label="roles"
+                                                                />
+                                                            </>
+                                                        );
+                                                    })()}
                                                 </div>
                                             )}
                                         </div>
@@ -3359,8 +3449,18 @@ export default function AdminStudioClient({
                                             </button>
                                         </form>
 
-                                        <div className="studio-scroll grid min-h-0 flex-1 auto-rows-max gap-3.5 overflow-y-auto p-5 md:grid-cols-2">
-                                            {contacts.map((ch, idx) => (
+                                        {(() => {
+                                            const CONTACTS_PAGE_SIZE = 4;
+                                            const totalContactPages = Math.max(1, Math.ceil(contacts.length / CONTACTS_PAGE_SIZE));
+                                            const safeContactPage = Math.min(contactsPage, totalContactPages);
+                                            const startContact = (safeContactPage - 1) * CONTACTS_PAGE_SIZE;
+                                            const pagedContacts = contacts.slice(startContact, startContact + CONTACTS_PAGE_SIZE);
+                                            return (
+                                                <>
+                                                    <div className="grid min-h-0 flex-1 auto-rows-max gap-3.5 p-4 sm:p-5 md:grid-cols-2">
+                                                        {pagedContacts.map((ch, localIdx) => {
+                                                            const idx = startContact + localIdx;
+                                                            return (
                                                 <div key={ch.id} className="flex flex-col gap-3 rounded-2xl border border-[var(--border-color)] bg-[var(--surface-recessed)] p-4">
                                                     <div className="flex items-center justify-between gap-2">
                                                         <div className="flex min-w-0 items-center gap-2.5">
@@ -3390,8 +3490,23 @@ export default function AdminStudioClient({
                                                         <input value={ch.url} onChange={(e) => setContacts(contacts.map((c, i) => (i === idx ? { ...c, url: e.target.value } : c)))} placeholder="URL" className="col-span-2 h-10 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-solid)] px-3 font-mono-code text-xs" />
                                                     </div>
                                                 </div>
-                                            ))}
-                                        </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    {contacts.length > CONTACTS_PAGE_SIZE && (
+                                                        <div className="px-4 pb-3.5 sm:px-5">
+                                                            <AdminPager
+                                                                page={safeContactPage}
+                                                                totalItems={contacts.length}
+                                                                pageSize={CONTACTS_PAGE_SIZE}
+                                                                onPageChange={setContactsPage}
+                                                                label="channels"
+                                                            />
+                                                        </div>
+                                                    )}
+                                                </>
+                                            );
+                                        })()}
                                     </div>
                                 )}
 
@@ -3432,7 +3547,7 @@ export default function AdminStudioClient({
                                             messages={chatMessages}
                                             busy={chatBusy}
                                             mode="full"
-                                            onSend={(msg) => void handleAssistantSend(msg)}
+                                            onSend={(msg, img) => void handleAssistantSend(msg, img)}
                                             onApplyDraft={applyAssistantDraft}
                                             onDismissDraft={dismissAssistantDraft}
                                             onClear={() => setChatMessages([makeWelcomeMsg()])}
@@ -3446,9 +3561,9 @@ export default function AdminStudioClient({
 
                                 {/* ===================================== SECURITY & TG */}
                                 {tab === "security" && (
-                                    <div key="tab-security" className="studio-view-enter grid h-full min-h-0 gap-4 lg:grid-cols-12">
-                                        <div className="flex min-h-0 flex-col gap-4 lg:col-span-5">
-                                            <div className="shrink-0 rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] p-5">
+                                    <div key="tab-security" className="studio-view-enter grid h-full min-h-0 min-w-0 grid-cols-1 gap-4 lg:grid-cols-12">
+                                        <div className="flex min-h-0 min-w-0 flex-col gap-4 lg:col-span-5">
+                                            <div className="min-w-0 shrink-0 overflow-hidden rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] p-4 sm:p-5">
                                                 <h2 className="font-heading text-lg font-bold">
                                                     Telegram 2FA &amp; Alerts
                                                 </h2>
@@ -3458,7 +3573,7 @@ export default function AdminStudioClient({
                                                         {status?.telegramLinked ? `Linked (${status.maskedChatId})` : "Not linked yet"}
                                                     </strong>
                                                 </p>
-                                                <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
+                                                <p className="mt-2 break-words text-xs leading-relaxed text-[var(--text-muted)]">
                                                     1) Send <code>/start</code> to your Telegram bot. 2) Click Auto-Detect &amp; Link so every login delivers a 6-digit OTP and alert.
                                                 </p>
                                                 <div className="mt-3.5 flex flex-wrap gap-2">
@@ -3478,24 +3593,24 @@ export default function AdminStudioClient({
                                                         Send Test Alert
                                                     </button>
                                                 </div>
-                                                <div className="mt-2.5 flex gap-2">
+                                                <div className="mt-2.5 flex w-full min-w-0 items-stretch gap-2">
                                                     <input
                                                         value={manualChatId}
                                                         onChange={(e) => setManualChatId(e.target.value)}
                                                         placeholder="Or paste Chat ID manually"
-                                                        className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-color)] bg-[var(--surface-recessed)] px-3 font-mono-code text-xs"
+                                                        className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-color)] bg-[var(--surface-recessed)] px-3 font-mono-code text-[16px] sm:text-xs"
                                                     />
                                                     <button
                                                         type="button"
                                                         onClick={() => handleTelegramAction("manual")}
-                                                        className="rounded-xl border border-[var(--border-hover)] px-4 text-xs font-semibold"
+                                                        className="shrink-0 rounded-xl border border-[var(--border-hover)] px-4 text-xs font-semibold"
                                                     >
                                                         Save
                                                     </button>
                                                 </div>
 
                                                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-color)] pt-3.5">
-                                                    <div>
+                                                    <div className="min-w-0">
                                                         <p className="font-heading text-xs font-bold uppercase tracking-[0.1em] text-[var(--text-primary)]">
                                                             Mobile App &amp; Live Alerts (Admin Only)
                                                         </p>
@@ -3539,63 +3654,89 @@ export default function AdminStudioClient({
                                                 </div>
                                             </div>
 
-                                            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] p-5">
-                                                <div className="mb-3 flex shrink-0 items-center justify-between">
+                                            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] p-4 sm:p-5">
+                                                <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
                                                     <h3 className="font-heading text-base font-bold">Active Sessions</h3>
                                                     <button
                                                         type="button"
                                                         onClick={() => handleRevokeSession()}
-                                                        className="rounded-full border border-rose-500/40 px-3 py-1 text-xs font-semibold text-rose-300"
+                                                        className="shrink-0 rounded-full border border-rose-500/40 px-3 py-1 text-xs font-semibold text-rose-300"
                                                     >
                                                         Revoke all
                                                     </button>
                                                 </div>
-                                                <div className="studio-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-                                                    {sessions.map((s) => {
+                                                {(() => {
+                                                    const SESSIONS_PAGE_SIZE = 3;
+                                                    const totalSessPages = Math.max(1, Math.ceil(sessions.length / SESSIONS_PAGE_SIZE));
+                                                    const safeSessPage = Math.min(sessionsPage, totalSessPages);
+                                                    const pagedSessions = sessions.slice(
+                                                        (safeSessPage - 1) * SESSIONS_PAGE_SIZE,
+                                                        safeSessPage * SESSIONS_PAGE_SIZE
+                                                    );
+                                                    return (
+                                                        <>
+                                                            <div className="flex min-h-0 flex-1 flex-col gap-2">
+                                                                {pagedSessions.map((s) => {
                                                         const t = formatAuditTime(s.createdAt);
                                                         return (
-                                                            <div key={s.sessionId} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--surface-recessed)] p-3">
-                                                                <div className="min-w-0">
-                                                                    <p className="font-mono-code text-xs font-bold">
+                                                            <div key={s.sessionId} className="flex min-w-0 items-start justify-between gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--surface-recessed)] p-3 sm:items-center">
+                                                                <div className="min-w-0 flex-1">
+                                                                    <p className="truncate font-mono-code text-xs font-bold">
                                                                         {s.shortId} {s.isCurrent && <span className="text-emerald-400">(YOU)</span>}
                                                                     </p>
                                                                     <p className="truncate text-xs text-[var(--text-muted)]">
-                                                                        {s.ip} &middot; {s.ua.slice(0, 42)}
+                                                                        {s.ip.replace(/^::ffff:/i, "")} &middot; {s.ua.slice(0, 42)}
                                                                     </p>
-                                                                    <p className="mt-0.5 font-mono-code text-[11px] tabular-nums text-[var(--text-secondary)]">
+                                                                    <p className="mt-0.5 break-words font-mono-code text-[10.5px] tabular-nums text-[var(--text-secondary)] sm:text-[11px]">
                                                                         {t.full} {t.rel && <span className="text-accent">({t.rel})</span>}
                                                                     </p>
                                                                 </div>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => handleRevokeSession(s.sessionId)}
-                                                                    className="shrink-0 rounded-full border border-rose-500/35 px-3 py-1 text-xs text-rose-300"
+                                                                    className="shrink-0 rounded-full border border-rose-500/35 px-2.5 py-1 text-[11px] font-semibold text-rose-300 sm:px-3 sm:text-xs"
                                                                 >
                                                                     Revoke
                                                                 </button>
                                                             </div>
                                                         );
                                                     })}
-                                                </div>
+                                                            </div>
+                                                            <AdminPager
+                                                                page={safeSessPage}
+                                                                totalItems={sessions.length}
+                                                                pageSize={SESSIONS_PAGE_SIZE}
+                                                                onPageChange={setSessionsPage}
+                                                                label="sessions"
+                                                            />
+                                                        </>
+                                                    );
+                                                })()}
                                             </div>
                                         </div>
 
-                                        <div className="flex min-h-0 flex-col overflow-hidden rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] p-5 lg:col-span-7">
+                                        <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] p-4 sm:p-5 lg:col-span-7">
                                             <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
                                                 <h3 className="font-heading text-lg font-bold">Security Audit Log</h3>
-                                                <div className="flex flex-wrap items-center gap-2">
+                                                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                                                     <input
                                                         type="search"
                                                         value={auditSearch}
-                                                        onChange={(e) => setAuditSearch(e.target.value)}
+                                                        onChange={(e) => {
+                                                            setAuditSearch(e.target.value);
+                                                            setAuditPage(1);
+                                                        }}
                                                         placeholder="Filter events..."
-                                                        className="h-9 w-36 rounded-full border border-[var(--border-color)] bg-[var(--surface-recessed)] px-3 text-xs outline-none focus:border-[var(--accent)]"
+                                                        className="h-9 min-w-0 flex-1 rounded-full border border-[var(--border-color)] bg-[var(--surface-recessed)] px-3 text-[16px] outline-none focus:border-[var(--accent)] sm:w-36 sm:flex-none sm:text-xs"
                                                     />
                                                     {(["all", "warn", "danger"] as const).map((lvl) => (
                                                         <button
                                                             key={lvl}
                                                             type="button"
-                                                            onClick={() => setAuditFilter(lvl)}
+                                                            onClick={() => {
+                                                                setAuditFilter(lvl);
+                                                                setAuditPage(1);
+                                                            }}
                                                             className="rounded-full px-3 py-1 text-xs font-semibold capitalize"
                                                             style={{
                                                                 backgroundColor:
@@ -3621,13 +3762,23 @@ export default function AdminStudioClient({
                                                 </div>
                                             </div>
 
-                                            <div className="studio-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-                                                {filteredLogs.length === 0 ? (
-                                                    <p className="py-10 text-center text-sm text-[var(--text-muted)]">
-                                                        No matching security events.
-                                                    </p>
-                                                ) : (
-                                                    filteredLogs.map((l) => {
+                                            {(() => {
+                                                const AUDIT_PAGE_SIZE = 5;
+                                                const totalAuditPages = Math.max(1, Math.ceil(filteredLogs.length / AUDIT_PAGE_SIZE));
+                                                const safeAuditPage = Math.min(auditPage, totalAuditPages);
+                                                const pagedLogs = filteredLogs.slice(
+                                                    (safeAuditPage - 1) * AUDIT_PAGE_SIZE,
+                                                    safeAuditPage * AUDIT_PAGE_SIZE
+                                                );
+                                                return (
+                                                    <>
+                                                        <div className="flex min-h-0 flex-1 flex-col gap-2">
+                                                            {filteredLogs.length === 0 ? (
+                                                                <p className="py-10 text-center text-sm text-[var(--text-muted)]">
+                                                                    No matching security events.
+                                                                </p>
+                                                            ) : (
+                                                                pagedLogs.map((l) => {
                                                         const t = formatAuditTime(l.createdAt);
                                                         const st = getAuditStyle(l.action, l.level);
                                                         const cleanIp = l.ip.replace(/^::ffff:/i, "");
@@ -3670,14 +3821,24 @@ export default function AdminStudioClient({
                                                                         </span>
                                                                     </div>
                                                                 </div>
-                                                                <p className="mt-1.5 text-[13.5px] text-[var(--text-secondary)]">
+                                                                <p className="mt-1.5 break-words text-[13px] text-[var(--text-secondary)] sm:text-[13.5px]">
                                                                     {l.detail}
                                                                 </p>
                                                             </div>
                                                         );
                                                     })
                                                 )}
-                                            </div>
+                                                        </div>
+                                                        <AdminPager
+                                                            page={safeAuditPage}
+                                                            totalItems={filteredLogs.length}
+                                                            pageSize={AUDIT_PAGE_SIZE}
+                                                            onPageChange={setAuditPage}
+                                                            label="events"
+                                                        />
+                                                    </>
+                                                );
+                                            })()}
                                         </div>
                                     </div>
                                 )}
@@ -3692,7 +3853,7 @@ export default function AdminStudioClient({
                                 messages={chatMessages}
                                 busy={chatBusy}
                                 mode="dock"
-                                onSend={(msg) => void handleAssistantSend(msg)}
+                                onSend={(msg, img) => void handleAssistantSend(msg, img)}
                                 onApplyDraft={applyAssistantDraft}
                                 onDismissDraft={dismissAssistantDraft}
                                 onClear={() => setChatMessages([makeWelcomeMsg()])}
@@ -3717,7 +3878,7 @@ export default function AdminStudioClient({
                             messages={chatMessages}
                             busy={chatBusy}
                             mode="full"
-                            onSend={(msg) => void handleAssistantSend(msg)}
+                            onSend={(msg, img) => void handleAssistantSend(msg, img)}
                             onApplyDraft={applyAssistantDraft}
                             onDismissDraft={dismissAssistantDraft}
                             onClear={() => setChatMessages([makeWelcomeMsg()])}

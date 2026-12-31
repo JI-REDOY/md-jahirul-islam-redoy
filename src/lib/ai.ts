@@ -644,10 +644,17 @@ ${instruction.slice(0, 900)}`
     };
 }
 
+export interface AssistantImageInput {
+    base64: string;
+    mimeType: "image/png" | "image/jpeg" | "image/webp";
+    name?: string;
+}
+
 export async function runPortfolioAssistant(
     message: string,
     bundle: PortfolioBundle,
-    history: ChatTurnInput[] = []
+    history: ChatTurnInput[] = [],
+    image?: AssistantImageInput | null
 ): Promise<AssistantResponse> {
     const ai = getClient();
     if (!ai) {
@@ -662,17 +669,14 @@ export async function runPortfolioAssistant(
     const knowledge = buildPortfolioSystemPrompt(bundle);
     const recentChat = history
         .slice(-6)
-        .map((h) => `${h.role === "user" ? "USER" : "AI"}: ${h.text.slice(0, 260)}`)
+        .map((h) => `${h.role === "user" ? "USER" : "NIMO"}: ${h.text.slice(0, 260)}`)
         .join("\n");
 
-    try {
-        const assistantOut = await runFastInteraction(
-            ai,
-            `${knowledge}
+    const promptText = `${knowledge}
 
 RESPONSE FORMAT — Return ONLY valid JSON:
 {
-  "reply": "helpful crisp answer (NEVER mention the words JSON, JSON file, JSON draft, or JSON format!)",
+  "reply": "helpful crisp answer as Nimo (NEVER mention the words JSON, JSON file, JSON draft, or JSON format!)",
   "actionType": "none" | "update_bio" | "add_skills" | "update_skill" | "remove_skill" | "add_project" | "update_project" | "update_brand" | "update_theme" | "add_experience" | "add_education" | "add_contact",
   "draft": null OR:
     - update_bio: { "bio1"?: "...", "bio2"?: "...", "outsideCoding"?: "..." }
@@ -690,11 +694,20 @@ RESPONSE FORMAT — Return ONLY valid JSON:
 
 CRITICAL RULES:
 - For any NEW project not in LIVE PORTFOLIO DATA, ALWAYS set actionType to "add_project" (NEVER "update_project" with a guessed ID like 6!).
-- In "reply", speak naturally like a helpful assistant. Refer to the card button ("Add & save project" or "Apply draft"). NEVER say "JSON".
+- In "reply", speak naturally as Nimo. Refer to the card button ("Add & save project" or "Apply draft"). NEVER say "JSON".${image ? `\n- The user attached an image${image.name ? ` ("${image.name.slice(0, 60)}")` : ""}. Inspect the image carefully and answer their request accurately based on what you see.` : ""}
 
 ${recentChat ? `RECENT_CHAT:\n${recentChat}\n\n` : ""}USER_MESSAGE:
-${message.slice(0, 1200)}`
-        );
+${message.slice(0, 1200)}`;
+
+    try {
+        const inputPayload: Parameters<GoogleGenAI["interactions"]["create"]>[0]["input"] = image
+            ? [
+                  { type: "text", text: promptText },
+                  { type: "image", data: image.base64, mime_type: image.mimeType },
+              ]
+            : promptText;
+
+        const assistantOut = await runFastInteraction(ai, inputPayload);
 
         const parsed = extractSafeJsonObject<{
             reply?: string;

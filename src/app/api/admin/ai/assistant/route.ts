@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/auth";
 import {
+    AssistantImageInput,
     ChatTurnInput,
     generateProjectFromGithubOrReadme,
     runPortfolioAssistant,
 } from "@/lib/ai";
 import { getPortfolioBundleLive } from "@/lib/portfolio-data";
+
+const ALLOWED_IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const MAX_BASE64_CHARS = 6_000_000; // ~4.5MB image binary
 
 export async function POST(req: NextRequest) {
     const auth = await requireAdminApi(req);
@@ -15,17 +19,45 @@ export async function POST(req: NextRequest) {
         const body = (await req.json()) as {
             message?: string;
             history?: unknown[];
+            image?: {
+                base64?: string;
+                mimeType?: string;
+                name?: string;
+            } | null;
         };
-        const msg = typeof body.message === "string" ? body.message.trim() : "";
+        const rawImage = body.image;
+        let imageInput: AssistantImageInput | null = null;
+        if (rawImage && typeof rawImage === "object") {
+            const mime = String(rawImage.mimeType || "").trim().toLowerCase();
+            const b64 = String(rawImage.base64 || "").trim();
+            if (!ALLOWED_IMAGE_MIMES.has(mime) || !b64 || b64.length > MAX_BASE64_CHARS) {
+                return NextResponse.json(
+                    { error: "Invalid image. Allowed: PNG, JPEG, or WebP up to 4MB." },
+                    { status: 400 }
+                );
+            }
+            imageInput = {
+                base64: b64,
+                mimeType: mime as AssistantImageInput["mimeType"],
+                name: typeof rawImage.name === "string" ? rawImage.name.slice(0, 80) : undefined,
+            };
+        }
+
+        const msg =
+            typeof body.message === "string"
+                ? body.message.trim()
+                : imageInput
+                  ? "Analyze this image carefully."
+                  : "";
         if (!msg) {
-            return NextResponse.json({ error: "Message required." }, { status: 400 });
+            return NextResponse.json({ error: "Message or image required." }, { status: 400 });
         }
 
         // Fast-path: if the user pastes a GitHub repo URL in chat asking to add/import a project,
         // read the live repo + README + package.json directly and return a ready add_project card!
         const ghMatch = msg.match(/https?:\/\/(?:www\.)?github\.com\/[a-zA-Z0-9-._]+\/[a-zA-Z0-9-._]+/);
         const wantsProjectAdd = /(add|import|create|new|jog|add koro|যোগ|অ্যাড|নতুন|project|proejct|projecct|প্রজেক্ট|প্রোজেক্ট)/i.test(msg);
-        if (ghMatch && wantsProjectAdd) {
+        if (ghMatch && wantsProjectAdd && !imageInput) {
             const imported = await generateProjectFromGithubOrReadme({
                 githubUrl: ghMatch[0].replace(/[.,;!?)]+$/, ""),
             });
@@ -64,7 +96,7 @@ export async function POST(req: NextRequest) {
             : [];
 
         const bundle = await getPortfolioBundleLive();
-        const result = await runPortfolioAssistant(msg, bundle, history);
+        const result = await runPortfolioAssistant(msg, bundle, history, imageInput);
         return NextResponse.json({ ok: true, ...result });
     } catch (err) {
         console.error("[ai/assistant]", err);

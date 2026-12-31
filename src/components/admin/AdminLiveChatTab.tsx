@@ -6,6 +6,9 @@ import {
     formatChatTime,
     PublicChatThread,
 } from "@/lib/chat-types";
+import AdminPager from "./AdminPager";
+
+const THREADS_PAGE_SIZE = 6;
 
 export default function AdminLiveChatTab({
     onUnreadChange,
@@ -20,6 +23,7 @@ export default function AdminLiveChatTab({
     const [messages, setMessages] = useState<ChatMessageDTO[]>([]);
     const [loadingMsgs, setLoadingMsgs] = useState(false);
     const [search, setSearch] = useState("");
+    const [threadPage, setThreadPage] = useState(1);
     const [reply, setReply] = useState("");
     const [sending, setSending] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -41,6 +45,17 @@ export default function AdminLiveChatTab({
                 t.lastMessageText.toLowerCase().includes(q)
         );
     }, [threads, search]);
+
+    const threadTotalPages = Math.max(1, Math.ceil(filteredThreads.length / THREADS_PAGE_SIZE));
+    const safeThreadPage = Math.min(threadPage, threadTotalPages);
+    const pagedThreads = useMemo(
+        () =>
+            filteredThreads.slice(
+                (safeThreadPage - 1) * THREADS_PAGE_SIZE,
+                safeThreadPage * THREADS_PAGE_SIZE
+            ),
+        [filteredThreads, safeThreadPage]
+    );
 
     const loadThreads = useCallback(async () => {
         try {
@@ -286,7 +301,10 @@ export default function AdminLiveChatTab({
                     <input
                         type="search"
                         value={search}
-                        onChange={(e) => setSearch(e.target.value)}
+                        onChange={(e) => {
+                            setSearch(e.target.value);
+                            setThreadPage(1);
+                        }}
                         placeholder="Search name, email, message..."
                         className="h-9 w-full rounded-xl border border-[var(--border-hover)] bg-[var(--bg-primary)] px-3 text-[16px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] sm:text-xs"
                     />
@@ -308,7 +326,7 @@ export default function AdminLiveChatTab({
                             </p>
                         </div>
                     ) : (
-                        filteredThreads.map((t) => {
+                        pagedThreads.map((t) => {
                             const active = t.threadId === selectedId;
                             const stamp = formatChatTime(t.updatedAt);
                             return (
@@ -362,6 +380,17 @@ export default function AdminLiveChatTab({
                         })
                     )}
                 </div>
+                {filteredThreads.length > THREADS_PAGE_SIZE && (
+                    <div className="px-3 pb-3">
+                        <AdminPager
+                            page={safeThreadPage}
+                            totalItems={filteredThreads.length}
+                            pageSize={THREADS_PAGE_SIZE}
+                            onPageChange={setThreadPage}
+                            label="chats"
+                        />
+                    </div>
+                )}
             </div>
 
             {/* RIGHT: Active Thread Conversation */}
@@ -504,35 +533,45 @@ export default function AdminLiveChatTab({
                             <div ref={endRef} />
                         </div>
 
-                        {/* Reply Composer */}
+                        {/* Reply Composer — Messenger Capsule */}
                         <form
                             onSubmit={handleSendReply}
-                            className="flex items-end gap-2.5 border-t border-[var(--border-color)] p-3.5"
+                            className="flex items-end gap-2 border-t border-[var(--border-color)]/80 bg-[var(--bg-card-solid)] px-3.5 py-3"
                         >
-                            <textarea
-                                rows={2}
-                                maxLength={1500}
-                                value={reply}
-                                onChange={(e) => setReply(e.target.value)}
-                                onKeyDown={(e) => {
-                                    if (e.key === "Enter" && !e.shiftKey) {
-                                        e.preventDefault();
-                                        void handleSendReply();
-                                    }
-                                }}
-                                placeholder={`Reply to ${activeThread.name}...`}
-                                className="max-h-32 flex-1 resize-none rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-primary)] px-3.5 py-2.5 text-[16px] leading-snug text-[var(--text-primary)] outline-none focus:border-[var(--accent)] sm:text-[13px]"
-                            />
+                            <div className="flex min-h-[40px] flex-1 items-center rounded-[22px] border border-[var(--border-color)] bg-[var(--bg-primary)] px-4 py-1.5 transition-colors duration-150 focus-within:border-[var(--accent)]/60">
+                                <textarea
+                                    rows={1}
+                                    maxLength={1500}
+                                    value={reply}
+                                    onChange={(e) => setReply(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter" && !e.shiftKey) {
+                                            e.preventDefault();
+                                            void handleSendReply();
+                                        }
+                                    }}
+                                    placeholder={`Reply to ${activeThread.name}...`}
+                                    className="composer-input max-h-28 w-full resize-none border-0 bg-transparent text-[16px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/85 sm:text-[13px]"
+                                />
+                            </div>
                             <button
                                 type="submit"
                                 disabled={sending || !reply.trim()}
-                                className="h-11 shrink-0 rounded-full px-5 font-heading text-xs font-bold uppercase tracking-[0.12em] transition-opacity hover:opacity-90 disabled:opacity-45"
-                                style={{
-                                    backgroundColor: "var(--accent)",
-                                    color: "var(--accent-fg)",
-                                }}
+                                aria-label="Send reply"
+                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all duration-150 active:scale-90 disabled:cursor-default disabled:bg-[var(--surface-recessed)] disabled:text-[var(--text-muted)]/55 disabled:shadow-none"
+                                style={
+                                    !sending && reply.trim()
+                                        ? {
+                                              backgroundColor: "var(--accent)",
+                                              color: "var(--accent-fg)",
+                                              boxShadow: "0 4px 14px -3px var(--accent-glow)",
+                                          }
+                                        : undefined
+                                }
                             >
-                                {sending ? "..." : "Send ↗"}
+                                <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" className="translate-x-[-0.5px] translate-y-[0.5px]">
+                                    <path d="M2.6 3.3a1 1 0 0 1 1.1-.2l17.4 8a1 1 0 0 1 0 1.8l-17.4 8a1 1 0 0 1-1.36-1.22l2.22-6.66H12a1 1 0 1 0 0-2H4.56L2.34 4.36a1 1 0 0 1 .26-1.06Z" />
+                                </svg>
                             </button>
                         </form>
                     </>

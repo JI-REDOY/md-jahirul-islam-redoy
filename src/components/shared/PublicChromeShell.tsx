@@ -9,6 +9,7 @@ import ScrollFlow from "./ScrollFlow";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import LiveChatDrawer from "./LiveChatDrawer";
+import PublicNimoWidget from "./PublicNimoWidget";
 
 export default function PublicChromeShell({
     children,
@@ -34,6 +35,7 @@ export default function PublicChromeShell({
             </main>
             <Footer />
             <LiveChatDrawer />
+            <PublicNimoWidget />
         </>
     );
 }
