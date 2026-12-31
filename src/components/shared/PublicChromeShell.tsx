@@ -8,6 +8,7 @@ import CustomCursor from "./CustomCursor";
 import ScrollFlow from "./ScrollFlow";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
+import LiveChatDrawer from "./LiveChatDrawer";
 
 export default function PublicChromeShell({
     children,
@@ -28,10 +29,11 @@ export default function PublicChromeShell({
             <CustomCursor />
             <ScrollFlow />
             <Navbar />
-            <main className="flex-1 pt-[112px] sm:pt-[122px] lg:pt-[138px]">
+            <main className="flex-1 pt-[80px] sm:pt-[82px] lg:pt-[86px]">
                 {children}
             </main>
             <Footer />
+            <LiveChatDrawer />
         </>
     );
 }

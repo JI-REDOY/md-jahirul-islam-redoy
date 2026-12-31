@@ -4,35 +4,48 @@ function botToken(): string {
     return process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
 }
 
+let lastKnownChatId = "";
+
 export async function getActiveTelegramChatId(): Promise<string> {
     const envChat = process.env.TELEGRAM_CHAT_ID?.trim();
     if (envChat) return envChat;
     if (!isDbConfigured()) return "";
-    try {
-        const db = await getDb();
-        const doc = await db
-            .collection(COLLECTIONS.siteConfig)
-            .findOne({ _key: "telegram_link" });
-        return typeof doc?.chatId === "string" ? doc.chatId : "";
-    } catch {
-        return "";
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            const db = await getDb();
+            const doc = await db
+                .collection(COLLECTIONS.siteConfig)
+                .findOne({ _key: "telegram_link" });
+            const chatId = typeof doc?.chatId === "string" ? doc.chatId.trim() : "";
+            if (chatId) lastKnownChatId = chatId;
+            return chatId;
+        } catch (err) {
+            if (attempt === 1) {
+                console.error("[telegram] Failed to read telegram_link from DB:", err);
+                return lastKnownChatId;
+            }
+        }
     }
+    return lastKnownChatId;
 }
 
 export async function saveLinkedTelegramChatId(chatId: string, username?: string): Promise<void> {
+    const clean = chatId.trim();
     const db = await getDb();
     await db.collection(COLLECTIONS.siteConfig).updateOne(
         { _key: "telegram_link" },
         {
             $set: {
                 _key: "telegram_link",
-                chatId,
+                chatId: clean,
                 username: username ?? "",
                 linkedAt: new Date(),
             },
         },
         { upsert: true }
     );
+    lastKnownChatId = clean;
 }
 
 export async function sendTelegramMessage(
@@ -157,6 +170,29 @@ export async function sendSecurityWarningAlert(event: string, ip: string, ua: st
         `🌐 IP: <code>${escapeHtml(ip)}</code>`,
         `📱 Device: <code>${escapeHtml(ua.slice(0, 140))}</code>`,
         `🕒 Time: ${escapeHtml(formatDhakaNowString())} BST`,
+    ].join("\n");
+    return sendTelegramMessage(msg);
+}
+
+export async function sendLiveChatAlert(params: {
+    name: string;
+    email: string;
+    text: string;
+    isNew: boolean;
+}) {
+    const preview = params.text.trim().slice(0, 500);
+    const heading = params.isNew
+        ? "💬 <b>New Live Chat Started</b>"
+        : "💬 <b>New Live Chat Reply</b>";
+    const msg = [
+        heading,
+        `👤 <b>${escapeHtml(params.name)}</b>`,
+        `📧 <code>${escapeHtml(params.email)}</code>`,
+        "",
+        `“${escapeHtml(preview)}”`,
+        "",
+        `🕒 ${escapeHtml(formatDhakaNowString())} BST`,
+        "Open <b>Studio Admin → Live Chat</b> to reply in real time.",
     ].join("\n");
     return sendTelegramMessage(msg);
 }

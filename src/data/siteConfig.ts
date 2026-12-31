@@ -52,6 +52,10 @@ export interface SiteConfig {
         about: boolean;
         contact: boolean;
         liveClock: boolean;
+        engineerCat?: boolean;
+        catSleep?: boolean;
+        catGreet?: boolean;
+        catPlay?: boolean;
     };
     idCard?: {
         frontHeader?: string;
@@ -139,6 +143,10 @@ export const siteConfig: SiteConfig = {
         about: true,
         contact: true,
         liveClock: true,
+        engineerCat: true,
+        catSleep: true,
+        catGreet: true,
+        catPlay: true,
     },
     idCard: {
         frontHeader: "Engineer Pass · 026",

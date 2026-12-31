@@ -71,7 +71,7 @@ export default function InteractiveMicroDots() {
     });
 
     useEffect(() => {
-        const raf = requestAnimationFrame(() => {
+        const timer = window.setTimeout(() => {
             const isDark = mode === "dark";
             const cs = getComputedStyle(document.documentElement);
             const accentVar = cs.getPropertyValue("--accent");
@@ -86,8 +86,8 @@ export default function InteractiveMicroDots() {
             themeRef.current.accent = parseCssColorToRgb(accentVar, fallbackAccent);
             themeRef.current.base = parseCssColorToRgb(inkVar, fallbackBase);
             themeRef.current.redraw();
-        });
-        return () => cancelAnimationFrame(raf);
+        }, 40);
+        return () => window.clearTimeout(timer);
     }, [mode, color]);
 
     useEffect(() => {
@@ -102,6 +102,7 @@ export default function InteractiveMicroDots() {
         let width = 0;
         let height = 0;
         let dpr = 1;
+        let hdrBottom = 86;
         let spacing = 9;
         let cols = 0;
         let rows = 0;
@@ -162,7 +163,9 @@ export default function InteractiveMicroDots() {
         const buildGrid = () => {
             width = window.innerWidth;
             height = window.innerHeight;
-            dpr = Math.min(1.5, window.devicePixelRatio || 1);
+            dpr = Math.min(1.25, window.devicePixelRatio || 1);
+            const hdr = document.querySelector("header");
+            hdrBottom = hdr ? hdr.getBoundingClientRect().bottom : 86;
             canvas.width = Math.round(width * dpr);
             canvas.height = Math.round(height * dpr);
             canvas.style.width = `${width}px`;
@@ -453,6 +456,17 @@ export default function InteractiveMicroDots() {
         };
 
         const onMouseMove = (e: MouseEvent) => {
+            if (document.visibilityState !== "visible") return;
+            // Pause hydrodynamic simulation while pointer is over the opaque fixed Navbar!
+            if (e.clientY <= hdrBottom) {
+                if (mouseInside) {
+                    mouseInside = false;
+                    prevMouseX = -9999;
+                    prevMouseY = -9999;
+                    startLoop();
+                }
+                return;
+            }
             if (prevMouseX > -500) {
                 const dx = Math.max(-32, Math.min(32, e.clientX - prevMouseX));
                 const dy = Math.max(-32, Math.min(32, e.clientY - prevMouseY));
@@ -475,7 +489,7 @@ export default function InteractiveMicroDots() {
         };
 
         const onMouseDown = (e: MouseEvent) => {
-            if (reduced || !isFine) return;
+            if (reduced || !isFine || e.clientY <= hdrBottom) return;
             spawnRipple(e.clientX, e.clientY, 16, 5.2, 48);
             startLoop();
         };

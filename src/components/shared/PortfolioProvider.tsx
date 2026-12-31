@@ -104,10 +104,10 @@ export function PortfolioProvider({
         document.addEventListener("visibilitychange", onVisibleOrFocus);
         window.addEventListener("focus", onVisibleOrFocus);
 
-        // 3. Lightweight cross-device / different-browser check every 8s while visible
+        // 3. Lightweight cross-device / different-browser check every 3s while visible (zero MongoDB load!)
         const interval = window.setInterval(() => {
             void checkRemoteVersion();
-        }, 8000);
+        }, 3000);
 
         return () => {
             unsub();

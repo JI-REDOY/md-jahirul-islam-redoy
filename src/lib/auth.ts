@@ -212,7 +212,10 @@ export function clearSessionCookie(res: NextResponse): void {
     });
 }
 
-export async function getActiveAdminSession(req?: NextRequest): Promise<{
+export async function getActiveAdminSession(
+    req?: NextRequest,
+    options?: { cancelPendingLogout?: boolean }
+): Promise<{
     sessionId: string;
     ip: string;
     ua: string;
@@ -238,6 +241,25 @@ export async function getActiveAdminSession(req?: NextRequest): Promise<{
             await db.collection(COLLECTIONS.sessions).deleteOne({ sessionId });
             return null;
         }
+        if (doc.logoutAt) {
+            const logoutMs = new Date(doc.logoutAt).getTime();
+            if (logoutMs <= Date.now()) {
+                await db.collection(COLLECTIONS.sessions).deleteOne({ sessionId });
+                await logAuditEvent(
+                    "AUTO_LOGOUT",
+                    `Session revoked after leaving Admin [${sessionId.slice(0, 8)}]`,
+                    String(doc.ip || ""),
+                    String(doc.ua || "")
+                );
+                return null;
+            }
+            // Refreshing the Admin page inside the 4.5s grace window cancels auto-logout seamlessly.
+            if (options?.cancelPendingLogout) {
+                await db
+                    .collection(COLLECTIONS.sessions)
+                    .updateOne({ sessionId }, { $unset: { logoutAt: "" } });
+            }
+        }
         return {
             sessionId,
             ip: String(doc.ip || ""),
@@ -246,6 +268,18 @@ export async function getActiveAdminSession(req?: NextRequest): Promise<{
     } catch {
         return null;
     }
+}
+
+export async function scheduleSessionLogout(
+    sessionId: string,
+    delayMs = 4500
+): Promise<void> {
+    if (!isDbConfigured()) return;
+    const db = await getDb();
+    await db.collection(COLLECTIONS.sessions).updateOne(
+        { sessionId },
+        { $set: { logoutAt: new Date(Date.now() + delayMs) } }
+    );
 }
 
 export async function requireAdminApi(req: NextRequest): Promise<

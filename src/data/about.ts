@@ -35,7 +35,7 @@ export const aboutData: AboutData = {
             degree: "BSc in Computer Science & Engineering (CSE)",
             institution: "Bangladesh University, Dhaka",
             period: "2022 – 2026",
-            grade: "CGPA: 3.19 / 4.00",
+            grade: "CGPA: 3.21 / 4.00",
             highlight: "Software Engineering, Data Structures & Full Stack Web Development",
         },
         {

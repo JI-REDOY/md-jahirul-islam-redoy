@@ -30,7 +30,7 @@ export const certificates: Certificate[] = [
         category: "Education",
         issueDate: "2022 – 2026",
         year: "2026",
-        credentialId: "CGPA 3.19 / 4.00",
+        credentialId: "CGPA 3.21 / 4.00",
         description:
             "Bachelor of Science in CSE focused on software engineering principles, data structures, databases, and full-stack system design.",
         skills: ["CSE", "Data Structures", "Databases", "Web Engineering"],

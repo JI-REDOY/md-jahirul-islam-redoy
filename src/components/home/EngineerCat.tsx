@@ -8,23 +8,16 @@ type SpriteState =
     | "sleeping"
     | "waving"
     | "walk"
-    | "run"
     | "crouch"
     | "swat-up"
-    | "pounce"
-    | "grab";
+    | "pounce";
 
 type Activity =
     | "sleep-intro"
     | "wave-intro"
     | "bee-walk"
     | "bee-crouch"
-    | "bee-leap"
-    | "mouse-chase"
-    | "mouse-crouch"
-    | "mouse-pounce"
-    | "mouse-grab"
-    | "mouse-return";
+    | "bee-leap";
 
 interface PawDot {
     id: number;
@@ -53,24 +46,12 @@ const MAX_PAWS = 6;
 const PAW_TTL_MS = 850;
 const INITIAL_SLEEP_MS = 3800; // Accounts for ~1.75s IntroLoader -> ~2s visible nap on "R"
 const WAKE_HOLD_MS = 3100;     // Wakes ONCE & waves "Hi! 👋", then NEVER sleeps again!
-const MIN_CHASE_DELAY_MS = 3200;
-const MOUSE_IDLE_RETURN_MS = 5600; // After mouse stops long enough, returns to play with ambient bee
-const MOUSE_STOP_TO_POUNCE_MS = 280;
-const MAX_GRAB_MS = 1000;          // Maximum 1.0s hold in "grab" pose — never freezes!
-const GRAB_ESCAPE_DIST_PX = 28;    // Tiny cursor nudge immediately breaks grab & chases!
 
 const WALK_FRAMES = [
     "/cat/walk-1.png",
     "/cat/walk-2.png",
     "/cat/walk-3.png",
     "/cat/walk-4.png",
-] as const;
-
-const RUN_FRAMES = [
-    "/cat/run-1.png",
-    "/cat/run-2.png",
-    "/cat/run-3.png",
-    "/cat/run-4.png",
 ] as const;
 
 const SCOPED_CSS = `
@@ -96,54 +77,60 @@ const SCOPED_CSS = `
 }
 `;
 
-export default function EngineerCat() {
+export interface EngineerCatProps {
+    allowSleep?: boolean;
+    allowGreet?: boolean;
+    allowPlay?: boolean;
+}
+
+export default function EngineerCat({
+    allowSleep = true,
+    allowGreet = true,
+    allowPlay = true,
+}: EngineerCatProps = {}) {
     const { mode } = useTheme();
+    const initialSprite: SpriteState = allowSleep
+        ? "sleeping"
+        : allowGreet
+          ? "waving"
+          : "walk";
+    const initialActivity: Activity = allowSleep
+        ? "sleep-intro"
+        : allowGreet
+          ? "wave-intro"
+          : "bee-walk";
     const stageRef = useRef<HTMLDivElement>(null);
     const catRef = useRef<HTMLDivElement>(null);
     const beeRef = useRef<HTMLDivElement>(null);
     const beeUpImgRef = useRef<HTMLImageElement>(null);
     const beeDownImgRef = useRef<HTMLImageElement>(null);
     const walkImgRefs = useRef<(HTMLImageElement | null)[]>([]);
-    const runImgRefs = useRef<(HTMLImageElement | null)[]>([]);
     const beeWingUpRef = useRef(true);
 
-    const [sprite, setSprite] = useState<SpriteState>("sleeping");
+    const [sprite, setSprite] = useState<SpriteState>(initialSprite);
     const [dir, setDir] = useState<1 | -1>(1);
     const [beeDir, setBeeDir] = useState<1 | -1>(-1);
-    const [mouseLayer, setMouseLayer] = useState(false);
     const [hopping, setHopping] = useState(false);
     const [paws, setPaws] = useState<PawDot[]>([]);
     const [sparks, setSparks] = useState<SparkBurst[]>([]);
     const [mounted, setMounted] = useState(false);
 
-    const spriteRef = useRef<SpriteState>("sleeping");
-    const activityRef = useRef<Activity>("sleep-intro");
+    const spriteRef = useRef<SpriteState>(initialSprite);
+    const activityRef = useRef<Activity>(initialActivity);
     const hasAwakenedRef = useRef(false);
-    const mouseLayerRef = useRef(false);
     const dirRef = useRef<1 | -1>(1);
     const beeDirRef = useRef<1 | -1>(-1);
     const beeVisibleRef = useRef(false);
     const walkFrameRef = useRef(0);
-    const runFrameRef = useRef(0);
     const strideAccRef = useRef(0);
     const posRef = useRef({ x: 0, y: 0 });
     const lastPawRef = useRef({ x: 0, y: 0 });
     const idRef = useRef(0);
     const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
-    // Physics state for swat-leap and mouse pounce arc
+    // Physics state for swat-leap
     const crouchTimerRef = useRef(0);
-    const grabStartedAtRef = useRef(0);
     const jumpRef = useRef({ vy: 0, yOffset: 0, cooldown: 0.9 });
-    const pounceRef = useRef({
-        startX: 0,
-        startY: 0,
-        endX: 0,
-        endY: 0,
-        t: 0,
-        duration: 0.34,
-        height: 54,
-    });
 
     // Ambient realistic honeybee state (smooth continuous full E-to-R figure-8 sweep!)
     const beeStateRef = useRef({
@@ -153,15 +140,6 @@ export default function EngineerCat() {
         phase: 0,
         dodgeY: 0,
         wingAcc: 0,
-    });
-
-    // Track user's custom honeybee cursor!
-    const mouseRef = useRef({
-        screenX: 0,
-        screenY: 0,
-        lastMoveAt: 0,
-        caughtAtX: 0,
-        caughtAtY: 0,
     });
 
     const setSpriteSafe = (next: SpriteState) => {
@@ -183,19 +161,15 @@ export default function EngineerCat() {
 
     useEffect(() => {
         const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const canMouseChase = window.matchMedia("(pointer: fine)").matches && !reduced;
-        const enteredAt = performance.now();
         const measureCanvas = document.createElement("canvas");
         const measureCtx = measureCanvas.getContext("2d");
 
         let wakeTimer: ReturnType<typeof setTimeout> | null = null;
         let greetTimer: ReturnType<typeof setTimeout> | null = null;
-        let mouseIdleTimer: ReturnType<typeof setTimeout> | null = null;
 
         const clearSeqTimers = () => {
             if (wakeTimer) { clearTimeout(wakeTimer); wakeTimer = null; }
             if (greetTimer) { clearTimeout(greetTimer); greetTimer = null; }
-            if (mouseIdleTimer) { clearTimeout(mouseIdleTimer); mouseIdleTimer = null; }
         };
 
         const getBounds = (): Bounds | null => {
@@ -259,8 +233,6 @@ export default function EngineerCat() {
 
         const startBeeHunt = (b: Bounds) => {
             hasAwakenedRef.current = true;
-            mouseLayerRef.current = false;
-            setMouseLayer(false);
             activityRef.current = "bee-walk";
             jumpRef.current = { vy: 0, yOffset: 0, cooldown: 0.75 };
             strideAccRef.current = 0;
@@ -299,11 +271,50 @@ export default function EngineerCat() {
         }
         const mountRaf = requestAnimationFrame(() => setMounted(true));
 
-        // Exact one-time sleep -> wake "Hi! 👋" -> endless honeybee play (NEVER sleeps again!)
+        // Controlled cat choreography honoring Admin permissions (Sleep / Say Hi / Play)
+        const startIdleLoop = () => {
+            if (allowSleep && allowGreet) {
+                const cycleSleep = () => {
+                    activityRef.current = "sleep-intro";
+                    setSpriteSafe("sleeping");
+                    wakeTimer = setTimeout(() => {
+                        activityRef.current = "wave-intro";
+                        setSpriteSafe("waving");
+                        greetTimer = setTimeout(cycleSleep, WAKE_HOLD_MS + 400);
+                    }, INITIAL_SLEEP_MS + 800);
+                };
+                cycleSleep();
+            } else if (allowSleep) {
+                activityRef.current = "sleep-intro";
+                setSpriteSafe("sleeping");
+            } else if (allowGreet) {
+                activityRef.current = "wave-intro";
+                setSpriteSafe("waving");
+            }
+        };
+
         if (!reduced) {
-            wakeTimer = setTimeout(() => {
-                if (activityRef.current !== "sleep-intro") return;
-                hasAwakenedRef.current = true;
+            if (!allowPlay) {
+                startIdleLoop();
+            } else if (allowSleep && allowGreet) {
+                wakeTimer = setTimeout(() => {
+                    if (activityRef.current !== "sleep-intro") return;
+                    hasAwakenedRef.current = true;
+                    activityRef.current = "wave-intro";
+                    setSpriteSafe("waving");
+                    greetTimer = setTimeout(() => {
+                        if (activityRef.current !== "wave-intro") return;
+                        const b = getBounds();
+                        if (b) startBeeHunt(b);
+                    }, WAKE_HOLD_MS);
+                }, INITIAL_SLEEP_MS);
+            } else if (allowSleep && !allowGreet) {
+                wakeTimer = setTimeout(() => {
+                    if (activityRef.current !== "sleep-intro") return;
+                    const b = getBounds();
+                    if (b) startBeeHunt(b);
+                }, INITIAL_SLEEP_MS);
+            } else if (!allowSleep && allowGreet) {
                 activityRef.current = "wave-intro";
                 setSpriteSafe("waving");
                 greetTimer = setTimeout(() => {
@@ -311,150 +322,15 @@ export default function EngineerCat() {
                     const b = getBounds();
                     if (b) startBeeHunt(b);
                 }, WAKE_HOLD_MS);
-            }, INITIAL_SLEEP_MS);
+            } else if (initBounds) {
+                startBeeHunt(initBounds);
+            }
+        } else if (!allowSleep && !allowGreet && allowPlay && initBounds) {
+            // Reduced motion still shows play frame cleanly if play is the only enabled mode
+            setSpriteSafe("crouch");
         }
 
-        const getHeroRange = (b: Bounds) => {
-            const hero = document.getElementById("home");
-            const marquee = document.getElementById("tech-marquee");
-            const header = document.querySelector("header");
-            const hdrBottom = header ? header.getBoundingClientRect().bottom : 0;
-            const hr = hero ? hero.getBoundingClientRect() : null;
-            const mr = marquee ? marquee.getBoundingClientRect() : null;
-            // Strict ceiling/floor: NEVER allow cat paws below the top edge of TechMarquee!
-            const rawBottom = hr && mr ? Math.min(hr.bottom, mr.top) : mr ? mr.top : hr ? hr.bottom : window.innerHeight;
-            const safeBottom = rawBottom - 6;
-            return {
-                hdrBottom,
-                heroBottom: safeBottom,
-                minY: hr ? hdrBottom - b.screenTop + 66 : -b.screenTop + 140,
-                maxY: safeBottom - b.screenTop,
-                heroVisible: safeBottom > hdrBottom + 120,
-            };
-        };
-
-        // Exact pixel-calibrated front grasping paw offset of action-grab.png (261×230 rendered at h-96%)
-        const getGrabPawOffset = (stageW: number) => {
-            const stageH = stageW >= 1536 ? 86 : stageW >= 1024 ? 76 : stageW >= 640 ? 66 : 52;
-            const grabH = stageH * 0.96;
-            const grabW = grabH * (261 / 230);
-            return {
-                pawX: grabW * 0.34,
-                pawY: grabH * 0.09,
-            };
-        };
-
-        // Read exact center of the live rendered honeybee cursor (accounts for flip direction & pitch!)
-        const getBeeScreenTarget = () => {
-            const beeCursor = document.getElementById("custom-bee-cursor");
-            if (beeCursor) {
-                const br = beeCursor.getBoundingClientRect();
-                if (br.width > 0 && br.height > 0) {
-                    return { x: br.left + br.width / 2, y: br.top + br.height / 2 };
-                }
-            }
-            return { x: mouseRef.current.screenX, y: mouseRef.current.screenY };
-        };
-
-        const isCursorInHero = (clientY: number, target: Element | null, b: Bounds) => {
-            if (target && target.closest("header, nav[aria-label='Primary Navigation'], #tech-marquee")) {
-                return false;
-            }
-            const r = getHeroRange(b);
-            return r.heroVisible && clientY >= r.hdrBottom && clientY <= r.heroBottom - 6;
-        };
-
-        const onMouseMove = (e: MouseEvent) => {
-            if (!canMouseChase) return;
-            const prevX = mouseRef.current.screenX;
-            const prevY = mouseRef.current.screenY;
-            mouseRef.current.screenX = e.clientX;
-            mouseRef.current.screenY = e.clientY;
-
-            const moveDist = Math.hypot(e.clientX - prevX, e.clientY - prevY);
-            if (moveDist > 2) {
-                mouseRef.current.lastMoveAt = performance.now();
-            }
-
-            if (performance.now() - enteredAt < MIN_CHASE_DELAY_MS && !mouseLayerRef.current) {
-                return;
-            }
-
-            const b = getBounds();
-            if (!b) return;
-
-            const inMouseMode =
-                activityRef.current === "mouse-chase" ||
-                activityRef.current === "mouse-crouch" ||
-                activityRef.current === "mouse-pounce" ||
-                activityRef.current === "mouse-grab" ||
-                activityRef.current === "mouse-return";
-
-            // Strictly Hero-only: if cursor moves onto navbar or below Hero, smoothly return home!
-            if (!isCursorInHero(e.clientY, e.target as Element | null, b)) {
-                if (
-                    activityRef.current === "mouse-chase" ||
-                    activityRef.current === "mouse-crouch" ||
-                    activityRef.current === "mouse-pounce" ||
-                    activityRef.current === "mouse-grab"
-                ) {
-                    jumpRef.current.yOffset = 0;
-                    activityRef.current = "mouse-return";
-                }
-                return;
-            }
-
-            const homeScreenX = b.screenLeft + b.rCenterX;
-            const homeScreenY = b.screenTop + b.topY;
-            const distFromHome = Math.hypot(e.clientX - homeScreenX, e.clientY - homeScreenY);
-            const escapedCatch =
-                (activityRef.current === "mouse-grab" || activityRef.current === "mouse-crouch") &&
-                Math.hypot(
-                    e.clientX - mouseRef.current.caughtAtX,
-                    e.clientY - mouseRef.current.caughtAtY
-                ) > 16;
-
-            if (escapedCatch || (!inMouseMode && distFromHome > 82) || (activityRef.current === "mouse-return" && moveDist > 4)) {
-                hasAwakenedRef.current = true;
-                if (wakeTimer) { clearTimeout(wakeTimer); wakeTimer = null; }
-                if (greetTimer) { clearTimeout(greetTimer); greetTimer = null; }
-                setBeeVisibleSafe(false);
-                mouseLayerRef.current = true;
-                setMouseLayer(true);
-                jumpRef.current.yOffset = 0;
-                activityRef.current = "mouse-chase";
-            }
-
-            if (mouseIdleTimer) clearTimeout(mouseIdleTimer);
-            mouseIdleTimer = setTimeout(() => {
-                // Only return to play with ambient bee after mouse stays completely untouched for 5.6s
-                if (
-                    activityRef.current === "mouse-chase" ||
-                    activityRef.current === "mouse-grab" ||
-                    activityRef.current === "mouse-crouch"
-                ) {
-                    activityRef.current = "mouse-return";
-                }
-            }, MOUSE_IDLE_RETURN_MS);
-        };
-
-        // Immediately release chase when user scrolls past Hero section (even without moving mouse)
-        const onScroll = () => {
-            const b = getBounds();
-            if (!b) return;
-            const r = getHeroRange(b);
-            if (
-                (!r.heroVisible || mouseRef.current.screenY > r.heroBottom - 8) &&
-                (activityRef.current === "mouse-chase" ||
-                    activityRef.current === "mouse-crouch" ||
-                    activityRef.current === "mouse-pounce" ||
-                    activityRef.current === "mouse-grab")
-            ) {
-                jumpRef.current.yOffset = 0;
-                activityRef.current = "mouse-return";
-            }
-        };
-
+        // Ambient bee plays continuously along ENGINEER (cursor bee removed — zero global mousemove listener!)
         let rafId = 0;
         let lastTime = performance.now();
 
@@ -479,11 +355,6 @@ export default function EngineerCat() {
                         if (img) img.style.opacity = active && idx === activeIdx ? "1" : "0";
                     });
                 };
-                const syncRunOpacity = (active: boolean, activeIdx: number) => {
-                    runImgRefs.current.forEach((img, idx) => {
-                        if (img) img.style.opacity = active && idx === activeIdx ? "1" : "0";
-                    });
-                };
                 const advanceWalk = (movedPx: number) => {
                     const stridePx = isMobile ? 13 : 19;
                     strideAccRef.current += movedPx;
@@ -493,19 +364,9 @@ export default function EngineerCat() {
                     }
                     syncWalkOpacity(true, walkFrameRef.current);
                 };
-                const advanceRun = (movedPx: number) => {
-                    const stridePx = isMobile ? 19 : 27;
-                    strideAccRef.current += movedPx;
-                    if (strideAccRef.current >= stridePx) {
-                        strideAccRef.current -= stridePx;
-                        runFrameRef.current = (runFrameRef.current + 1) % RUN_FRAMES.length;
-                    }
-                    syncRunOpacity(true, runFrameRef.current);
-                };
 
                 // Keep non-active locomotion sprite strips cleanly hidden every frame
                 if (spriteRef.current !== "walk") syncWalkOpacity(false, -1);
-                if (spriteRef.current !== "run") syncRunOpacity(false, -1);
 
                 // Continuous silky-smooth figure-8 flight spanning 100% of ENGINEER ("E" <-> "R")!
                 if (beeVisibleRef.current) {
@@ -552,15 +413,7 @@ export default function EngineerCat() {
                     const pitch = Math.max(-16, Math.min(16, (dy / Math.max(0.8, Math.abs(dx))) * 14));
                     if (beeEl) {
                         beeEl.style.transform = `translate3d(${bee.x.toFixed(1)}px, ${bee.y.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${pitch.toFixed(1)}deg)`;
-                        // Prevent awkward twin-bee overlap when the user's custom honeybee cursor is nearby
-                        const cursorDist =
-                            mouseRef.current.lastMoveAt > 0
-                                ? Math.hypot(
-                                      mouseRef.current.screenX - (b.screenLeft + bee.x),
-                                      mouseRef.current.screenY - (b.screenTop + bee.y)
-                                  )
-                                : Infinity;
-                        beeEl.style.opacity = cursorDist < 175 ? "0" : "1";
+                        beeEl.style.opacity = "1";
                     }
                 } else if (beeEl) {
                     beeEl.style.opacity = "0";
@@ -572,6 +425,9 @@ export default function EngineerCat() {
                     posRef.current.y = b.topY;
                     jumpRef.current.yOffset = 0;
                 } else if (act === "bee-walk") {
+                    if (!beeVisibleRef.current && allowPlay) {
+                        startBeeHunt(b);
+                    }
                     const bee = beeStateRef.current;
                     // Full ENGINEER patrol range: far-left "E" all the way to far-right "R"!
                     const edgePad = isMobile ? 18 : Math.round(catHalf * 0.65);
@@ -664,222 +520,48 @@ export default function EngineerCat() {
                         setSpriteSafe("walk");
                         activityRef.current = "bee-walk";
                     }
-                } else if (act === "mouse-chase") {
-                    // Clamp target strictly inside Hero + viewport edges so cat never clips or leaves Hero!
-                    const hr = getHeroRange(b);
-                    const viewPad = isMobile ? 42 : 68;
-                    const viewMinX = -b.screenLeft + viewPad;
-                    const viewMaxX = window.innerWidth - b.screenLeft - viewPad;
-                    const rawTargetX = mouseRef.current.screenX - b.screenLeft;
-                    const rawTargetY = mouseRef.current.screenY - b.screenTop;
-                    const targetX = Math.max(viewMinX, Math.min(viewMaxX, rawTargetX));
-                    const targetY = Math.max(hr.minY, Math.min(hr.maxY, rawTargetY));
-                    const dx = targetX - posRef.current.x;
-                    const dy = targetY - posRef.current.y;
-                    const dist = Math.hypot(dx, dy);
-                    const mouseStoppedMs = now - mouseRef.current.lastMoveAt;
-                    const stopDist = 112;
-
-                    if (dist > (mouseStoppedMs > MOUSE_STOP_TO_POUNCE_MS ? stopDist : 58)) {
-                        const step = Math.min(dist, 295 * dt);
-                        posRef.current.x += (dx / dist) * step;
-                        posRef.current.y += (dy / dist) * step;
-                        const nextDir: 1 | -1 = dx >= 0 ? 1 : -1;
-                        if (Math.abs(dx) > 4 && nextDir !== dirRef.current) {
-                            dirRef.current = nextDir;
-                            setDir(nextDir);
-                        }
-                        setSpriteSafe("run");
-                        advanceRun(step);
-
-                        if (Math.hypot(posRef.current.x - lastPawRef.current.x, posRef.current.y - lastPawRef.current.y) >= 44) {
-                            lastPawRef.current = { ...posRef.current };
-                            const angle = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-                            spawnPaw(posRef.current.x, posRef.current.y - 6, angle);
-                        }
-                    } else if (mouseStoppedMs > MOUSE_STOP_TO_POUNCE_MS) {
-                        // Mouse stopped! Stalk & crouch before pouncing to "khap diye" grab it!
-                        const nextDir: 1 | -1 = dx >= 0 ? 1 : -1;
-                        dirRef.current = nextDir;
-                        setDir(nextDir);
-                        crouchTimerRef.current = 0.34;
-                        setSpriteSafe("crouch");
-                        activityRef.current = "mouse-crouch";
-                    } else {
-                        setSpriteSafe("crouch");
-                    }
-                } else if (act === "mouse-crouch") {
-                    const hr = getHeroRange(b);
-                    const viewPad = isMobile ? 42 : 68;
-                    const viewMinX = -b.screenLeft + viewPad;
-                    const viewMaxX = window.innerWidth - b.screenLeft - viewPad;
-                    const beeTgt = getBeeScreenTarget();
-                    const curX = Math.max(viewMinX, Math.min(viewMaxX, beeTgt.x - b.screenLeft));
-                    const curY = Math.max(hr.minY, Math.min(hr.maxY, beeTgt.y - b.screenTop));
-                    const dx = curX - posRef.current.x;
-                    const dy = curY - posRef.current.y;
-                    if (Math.hypot(dx, dy) > 148) {
-                        // Cursor escaped while crouching — chase immediately!
-                        activityRef.current = "mouse-chase";
-                        setSpriteSafe("run");
-                    } else {
-                        if (Math.abs(dx) > 4) {
-                            const nextDir: 1 | -1 = dx >= 0 ? 1 : -1;
-                            if (nextDir !== dirRef.current) { dirRef.current = nextDir; setDir(nextDir); }
-                        }
-                        setSpriteSafe("crouch");
-                        crouchTimerRef.current -= dt;
-                        if (crouchTimerRef.current <= 0) {
-                            const grabDir: 1 | -1 = curX >= posRef.current.x ? 1 : -1;
-                            dirRef.current = grabDir;
-                            setDir(grabDir);
-                            const { pawX, pawY } = getGrabPawOffset(window.innerWidth);
-                            pounceRef.current = {
-                                startX: posRef.current.x,
-                                startY: posRef.current.y,
-                                endX: Math.max(viewMinX, Math.min(viewMaxX, curX - grabDir * pawX)),
-                                endY: Math.max(hr.minY, Math.min(hr.maxY, curY + pawY)),
-                                t: 0,
-                                duration: 0.32,
-                                height: 46,
-                            };
-                            setSpriteSafe("pounce");
-                            activityRef.current = "mouse-pounce";
-                        }
-                    }
-                } else if (act === "mouse-pounce") {
-                    const pr = pounceRef.current;
-                    pr.t = Math.min(1, pr.t + dt / pr.duration);
-                    const ease = pr.t < 0.5 ? 2 * pr.t * pr.t : 1 - Math.pow(-2 * pr.t + 2, 2) / 2;
-                    posRef.current.x = pr.startX + (pr.endX - pr.startX) * ease;
-                    posRef.current.y = pr.startY + (pr.endY - pr.startY) * ease;
-                    jumpRef.current.yOffset = -Math.sin(pr.t * Math.PI) * pr.height;
-                    setSpriteSafe("pounce");
-
-                    if (pr.t >= 1) {
-                        jumpRef.current.yOffset = 0;
-                        const hr = getHeroRange(b);
-                        const viewPad = isMobile ? 42 : 68;
-                        const viewMinX = -b.screenLeft + viewPad;
-                        const viewMaxX = window.innerWidth - b.screenLeft - viewPad;
-                        const beeTgt = getBeeScreenTarget();
-                        const liveX = Math.max(viewMinX, Math.min(viewMaxX, beeTgt.x - b.screenLeft));
-                        const liveY = Math.max(hr.minY, Math.min(hr.maxY, beeTgt.y - b.screenTop));
-                        const { pawX, pawY } = getGrabPawOffset(window.innerWidth);
-                        const actualPawX = posRef.current.x + dirRef.current * pawX;
-                        const actualPawY = posRef.current.y - pawY;
-                        const catchDist = Math.hypot(liveX - actualPawX, liveY - actualPawY);
-
-                        if (catchDist <= GRAB_ESCAPE_DIST_PX + 18) {
-                            // Snap exact outstretched paw squarely onto the rendered honeybee center!
-                            posRef.current.x = Math.max(viewMinX, Math.min(viewMaxX, liveX - dirRef.current * pawX));
-                            posRef.current.y = Math.max(hr.minY, Math.min(hr.maxY, liveY + pawY));
-                            mouseRef.current.caughtAtX = mouseRef.current.screenX;
-                            mouseRef.current.caughtAtY = mouseRef.current.screenY;
-                            grabStartedAtRef.current = now;
-                            spawnSpark(liveX, liveY);
-                            setSpriteSafe("grab");
-                            activityRef.current = "mouse-grab";
-                        } else {
-                            // User pulled the honeybee away mid-pounce — never freeze on empty air!
-                            setSpriteSafe("run");
-                            activityRef.current = "mouse-chase";
-                        }
-                    }
-                } else if (act === "mouse-grab") {
-                    const hr = getHeroRange(b);
-                    const viewPad = isMobile ? 42 : 68;
-                    const viewMinX = -b.screenLeft + viewPad;
-                    const viewMaxX = window.innerWidth - b.screenLeft - viewPad;
-                    const beeTgt = getBeeScreenTarget();
-                    const liveX = Math.max(viewMinX, Math.min(viewMaxX, beeTgt.x - b.screenLeft));
-                    const liveY = Math.max(hr.minY, Math.min(hr.maxY, beeTgt.y - b.screenTop));
-                    const { pawX, pawY } = getGrabPawOffset(window.innerWidth);
-                    const actualPawX = posRef.current.x + dirRef.current * pawX;
-                    const actualPawY = posRef.current.y - pawY;
-                    const catchDist = Math.hypot(liveX - actualPawX, liveY - actualPawY);
-                    const heldMs = now - grabStartedAtRef.current;
-
-                    if (catchDist > GRAB_ESCAPE_DIST_PX) {
-                        // Honeybee escaped — chase straight to wherever it is now!
-                        setSpriteSafe("run");
-                        activityRef.current = "mouse-chase";
-                    } else if (heldMs >= MAX_GRAB_MS) {
-                        // Never stay stuck longer than 1.0s — release and return to ENGINEER bee play!
-                        setSpriteSafe("walk");
-                        activityRef.current = "mouse-return";
-                    } else {
-                        // Pin outstretched paw flush against honeybee every frame (zero drift!)
-                        posRef.current.x = Math.max(viewMinX, Math.min(viewMaxX, liveX - dirRef.current * pawX));
-                        posRef.current.y = Math.max(hr.minY, Math.min(hr.maxY, liveY + pawY));
-                        setSpriteSafe("grab");
-                        jumpRef.current.yOffset = 0;
-                    }
-                } else if (act === "mouse-return") {
-                    const dx = b.rCenterX - posRef.current.x;
-                    const dy = b.topY - posRef.current.y;
-                    const dist = Math.hypot(dx, dy);
-                    if (dist > 14) {
-                        const step = Math.min(dist, 165 * dt);
-                        posRef.current.x += (dx / dist) * step;
-                        posRef.current.y += (dy / dist) * step;
-                        const nextDir: 1 | -1 = dx >= 0 ? 1 : -1;
-                        if (Math.abs(dx) > 4 && nextDir !== dirRef.current) {
-                            dirRef.current = nextDir;
-                            setDir(nextDir);
-                        }
-                        setSpriteSafe("walk");
-                        advanceWalk(step);
-                    } else {
-                        posRef.current.x = b.rCenterX;
-                        posRef.current.y = b.topY;
-                        // NEVER sleeps again — immediately resumes playing with the ambient realistic honeybee!
-                        startBeeHunt(b);
-                    }
                 }
 
-                // Hard physical floor clamp: cat paws can NEVER cross below TechMarquee!
-                let drawY = posRef.current.y + jumpRef.current.yOffset;
-                if (mouseLayerRef.current) {
-                    const hardRange = getHeroRange(b);
-                    drawY = Math.min(hardRange.maxY, Math.max(hardRange.minY - 60, drawY));
-                }
+                const drawY = posRef.current.y + jumpRef.current.yOffset;
                 catEl.style.transform = `translate3d(${posRef.current.x.toFixed(1)}px, ${drawY.toFixed(1)}px, 0) translate(-50%, -100%)`;
             }
 
             rafId = requestAnimationFrame(loop);
         };
 
-        window.addEventListener("mousemove", onMouseMove, { passive: true });
-        window.addEventListener("scroll", onScroll, { passive: true });
         rafId = requestAnimationFrame(loop);
 
         const timers = timersRef.current;
         return () => {
             cancelAnimationFrame(mountRaf);
             cancelAnimationFrame(rafId);
-            window.removeEventListener("mousemove", onMouseMove);
-            window.removeEventListener("scroll", onScroll);
             clearSeqTimers();
             timers.forEach(clearTimeout);
         };
-    }, []);
+    }, [allowSleep, allowGreet, allowPlay]);
 
     const handleCatClick = () => {
         setHopping(false);
         requestAnimationFrame(() => setHopping(true));
         scheduleTimer(() => setHopping(false), 560);
 
-        if (!hasAwakenedRef.current && sprite === "sleeping") {
+        if (!hasAwakenedRef.current && sprite === "sleeping" && (allowGreet || allowPlay)) {
             hasAwakenedRef.current = true;
-            activityRef.current = "wave-intro";
-            setSpriteSafe("waving");
-            scheduleTimer(() => {
-                if (activityRef.current === "wave-intro") {
-                    activityRef.current = "bee-walk";
-                    setBeeVisibleSafe(true);
+            if (allowGreet) {
+                activityRef.current = "wave-intro";
+                setSpriteSafe("waving");
+                if (allowPlay) {
+                    scheduleTimer(() => {
+                        if (activityRef.current === "wave-intro") {
+                            activityRef.current = "bee-walk";
+                            setBeeVisibleSafe(true);
+                        }
+                    }, WAKE_HOLD_MS);
                 }
-            }, WAKE_HOLD_MS);
+            } else if (allowPlay) {
+                activityRef.current = "bee-walk";
+                setBeeVisibleSafe(true);
+            }
         }
     };
 
@@ -915,9 +597,7 @@ export default function EngineerCat() {
                         viewBox="0 0 12 12"
                         fill="#F59E0B"
                         aria-hidden="true"
-                        className={`ec-paw pointer-events-none absolute left-0 top-0 ${
-                            mouseLayer ? "z-[34]" : "z-[14] max-sm:z-[34]"
-                        }`}
+                        className="ec-paw pointer-events-none absolute left-0 top-0 z-[14] max-sm:z-[34]"
                         style={{
                             left: `${paw.x}px`,
                             top: `${paw.y}px`,
@@ -937,9 +617,7 @@ export default function EngineerCat() {
                     <span
                         key={s.id}
                         aria-hidden="true"
-                        className={`ec-spark pointer-events-none absolute text-base font-bold text-[#FDE68A] ${
-                            mouseLayer ? "z-[36]" : "z-[17] max-sm:z-[36]"
-                        }`}
+                        className="ec-spark pointer-events-none absolute z-[17] text-base font-bold text-[#FDE68A] max-sm:z-[36]"
                         style={{
                             left: `${s.x}px`,
                             top: `${s.y}px`,
@@ -1003,15 +681,15 @@ export default function EngineerCat() {
             {/* Interactive 16-frame black cat companion — NEVER blocks clicks while chasing or patrolling! */}
             <div
                 ref={catRef}
-                className={`absolute left-0 top-0 will-change-transform ${
-                    mouseLayer || !isPerched ? "pointer-events-none" : "pointer-events-auto"
-                } ${mouseLayer ? "z-[35]" : "z-[15] max-sm:z-[35]"}`}
+                className={`absolute left-0 top-0 z-[15] will-change-transform max-sm:z-[35] ${
+                    !isPerched ? "pointer-events-none" : "pointer-events-auto"
+                }`}
                 style={{ opacity: mounted ? 1 : 0 }}
             >
                 <button
                     type="button"
                     onClick={handleCatClick}
-                    aria-label="Interactive black cat companion on ENGINEER — plays with honeybee and pounces on cursor"
+                    aria-label="Interactive black cat companion on ENGINEER"
                     className={`relative block cursor-pointer select-none bg-transparent p-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] ${
                         hopping ? "ec-hop" : ""
                     }`}
@@ -1137,28 +815,6 @@ export default function EngineerCat() {
                             />
                         ))}
 
-                        {/* 4-frame distance-synced SPRINT cycle (direct ref opacity, zero re-render!) */}
-                        {RUN_FRAMES.map((src, idx) => (
-                            <img
-                                key={src}
-                                ref={(el) => {
-                                    runImgRefs.current[idx] = el;
-                                }}
-                                src={src}
-                                alt=""
-                                aria-hidden={sprite !== "run"}
-                                draggable={false}
-                                decoding="sync"
-                                loading="eager"
-                                className="pointer-events-none absolute inset-0 h-full w-full object-contain object-bottom"
-                                style={{
-                                    opacity: sprite === "run" && idx === 0 ? 1 : 0,
-                                    backfaceVisibility: "hidden",
-                                    WebkitBackfaceVisibility: "hidden",
-                                }}
-                            />
-                        ))}
-
                         {/* Stalking Crouch / Pre-pounce wiggle */}
                         <img
                             src="/cat/action-crouch.png"
@@ -1200,20 +856,6 @@ export default function EngineerCat() {
                             className="pointer-events-none absolute bottom-0 left-1/2 h-auto w-[106%] max-w-none -translate-x-1/2 object-contain object-bottom"
                             style={{
                                 opacity: sprite === "pounce" ? 1 : 0,
-                            }}
-                        />
-
-                        {/* Real "Khap Diye Dhora" Mouse Cursor Grab & Pin! */}
-                        <img
-                            src="/cat/action-grab.png"
-                            alt=""
-                            aria-hidden={sprite !== "grab"}
-                            draggable={false}
-                            decoding="sync"
-                            loading="eager"
-                            className="pointer-events-none absolute bottom-0 left-1/2 h-[96%] w-auto max-w-none -translate-x-1/2 object-contain object-bottom"
-                            style={{
-                                opacity: sprite === "grab" ? 1 : 0,
                             }}
                         />
                     </div>

@@ -1,12 +1,7 @@
-/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
 import { useTheme } from "@/context/ThemeContext";
-
-type CursorMode = "default" | "pointer" | "label" | "soft";
-
-const WING_MS = 68; // ~15Hz crisp honeybee wing flutter (ref-only, 0 React re-renders)
 
 const SCOPED_CSS = `
 .custom-cursor-active, .custom-cursor-active * { cursor: none !important; }
@@ -14,115 +9,184 @@ const SCOPED_CSS = `
 .custom-cursor-active textarea,
 .custom-cursor-active select,
 .custom-cursor-active [contenteditable="true"] { cursor: text !important; }
+@media (prefers-reduced-motion: reduce) {
+  .figma-cursor-arrow,
+  .figma-cursor-dot,
+  .figma-cursor-tag {
+    transition-duration: 90ms !important;
+  }
+}
 `;
 
+function resolveHoverLabel(target: HTMLElement): {
+    isInteractive: boolean;
+    isTextField: boolean;
+    tag: string;
+} {
+    if (target.closest('input, textarea, select, [contenteditable="true"]')) {
+        return { isInteractive: false, isTextField: true, tag: "" };
+    }
+
+    const customZone = target.closest("[data-cursor]") as HTMLElement | null;
+    const zoneVal = customZone?.getAttribute("data-cursor")?.trim() ?? "";
+    if (zoneVal === "soft") {
+        return { isInteractive: false, isTextField: false, tag: "" };
+    }
+    if (zoneVal) {
+        return {
+            isInteractive: true,
+            isTextField: false,
+            tag: zoneVal.slice(0, 14).toUpperCase(),
+        };
+    }
+
+    const interactive = target.closest(
+        'a, button, [role="button"], [role="tab"]'
+    ) as HTMLElement | null;
+    if (!interactive) {
+        return { isInteractive: false, isTextField: false, tag: "" };
+    }
+
+    // Keep tiny navbar swatch dots & icon buttons clean so the tag never covers neighbors.
+    if (interactive.closest("header")) {
+        const text = (interactive.textContent || "").trim().toLowerCase();
+        if (text === "contact" || text === "chat") {
+            return { isInteractive: true, isTextField: false, tag: "CHAT ↗" };
+        }
+        return { isInteractive: true, isTextField: false, tag: "" };
+    }
+
+    const explicitTag = interactive.getAttribute("data-cursor-tag");
+    if (explicitTag) {
+        return { isInteractive: true, isTextField: false, tag: explicitTag };
+    }
+
+    if (interactive instanceof HTMLAnchorElement) {
+        if (interactive.hasAttribute("download")) {
+            return { isInteractive: true, isTextField: false, tag: "PDF ↓" };
+        }
+        const href = (interactive.getAttribute("href") || "").toLowerCase();
+        const label = (interactive.textContent || "").trim().toLowerCase();
+        if (href.includes("wa.me") || label.includes("whatsapp")) {
+            return { isInteractive: true, isTextField: false, tag: "CHAT ↗" };
+        }
+        if (href.startsWith("mailto:") || label.includes("email")) {
+            return { isInteractive: true, isTextField: false, tag: "MAIL ↗" };
+        }
+        if (href.includes("contact") || label.includes("hire")) {
+            return { isInteractive: true, isTextField: false, tag: "HIRE ↗" };
+        }
+        if (interactive.target === "_blank") {
+            return { isInteractive: true, isTextField: false, tag: "OPEN ↗" };
+        }
+        return { isInteractive: true, isTextField: false, tag: "VIEW ↗" };
+    }
+
+    const aria = (interactive.getAttribute("aria-label") || "").toLowerCase();
+    if (aria.includes("drag") || aria.includes("globe")) {
+        return { isInteractive: true, isTextField: false, tag: "DRAG" };
+    }
+    return { isInteractive: true, isTextField: false, tag: "" };
+}
+
+/**
+ * Design #15 · Figma Tag Arrow (Exact Static Layout + Subtle Jelly Dot)
+ * Arrow & hover tag pill stay at their exact static positions (0ms GPU-locked).
+ * Trailing 7px dot rests at exact center (17.5, 18.5) — identical to left:14px top:15px —
+ * with a gentle elastic spring + subtle squash & stretch while moving.
+ */
 const CustomCursor = () => {
     const { mode } = useTheme();
-
-    const beeWrapRef = useRef<HTMLDivElement>(null);
-    const beeFlipRef = useRef<HTMLDivElement>(null);
-    const beeUpRef = useRef<HTMLImageElement>(null);
-    const beeDownRef = useRef<HTMLImageElement>(null);
-    const ringRef = useRef<HTMLDivElement>(null);
-    const dotRef = useRef<HTMLDivElement>(null);
-    const labelRef = useRef<HTMLDivElement>(null);
+    const wrapRef = useRef<HTMLDivElement>(null);
+    const dotWrapRef = useRef<HTMLDivElement>(null);
+    const dotSquashRef = useRef<HTMLSpanElement>(null);
+    const tagRef = useRef<HTMLSpanElement>(null);
 
     const [visible, setVisible] = useState(false);
-    const [inHero, setInHero] = useState(true);
-    const [cursorMode, setCursorMode] = useState<CursorMode>("default");
-    const [cursorLabel, setCursorLabel] = useState<string>("");
+    const [textField, setTextField] = useState(false);
+    const [interactive, setInteractive] = useState(false);
+    const [tag, setTag] = useState("");
+    const [displayTag, setDisplayTag] = useState("");
     const [pressed, setPressed] = useState(false);
 
     useEffect(() => {
         const isFine = window.matchMedia("(pointer: fine)").matches;
-        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (!isFine) return;
+        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-        let mouseX = -120;
-        let mouseY = -120;
-        let dir: 1 | -1 = 1;
-        let pitch = 0;
+        // Exact pixel center of left-[14px] top-[15px] h-[7px] w-[7px]
+        const dotOffX = 17.5;
+        const dotOffY = 18.5;
+        // Subtle elastic jelly tuning (snappy, soft 1-bounce settle)
+        const stiffness = 0.24;
+        const damping = 0.72;
+
         let activated = false;
-        let wingUp = true;
-        let rafId = 0;
-        let wingTimer: ReturnType<typeof setInterval> | null = null;
-        let lastInHero = true;
         let lastVisible = false;
-        let lastMode: CursorMode = "default";
-        let lastLabel = "";
-        let cachedHdrBottom = 0;
-        let cachedHeroBottom = 900;
-        let scrollRaf = 0;
+        let lastTextField = false;
+        let lastInteractive = false;
+        let lastTag = "";
+        let lastFlipX = false;
+        let lastFlipY = false;
+        let lastTarget: EventTarget | null = null;
 
-        const measureBounds = () => {
-            const hero = document.getElementById("home");
-            const header = document.querySelector("header");
-            cachedHdrBottom = header ? header.getBoundingClientRect().bottom : 0;
-            cachedHeroBottom = hero ? hero.getBoundingClientRect().bottom : 0;
-        };
+        let targetX = -120;
+        let targetY = -120;
+        let dotX = -120;
+        let dotY = -120;
+        let vx = 0;
+        let vy = 0;
+        let springRaf = 0;
+        let initializedDot = false;
 
-        measureBounds();
-
-        const syncPositions = (x: number, y: number) => {
-            const t = `translate3d(${x}px, ${y}px, 0)`;
-            if (dotRef.current) {
-                dotRef.current.style.transform = `${t} translate(-50%, -50%)`;
+        const paintDot = (x: number, y: number, stretch: number, squash: number, angleDeg: number) => {
+            if (dotWrapRef.current) {
+                dotWrapRef.current.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
             }
-            if (ringRef.current) {
-                ringRef.current.style.transform = `${t} translate(-50%, -50%)`;
-            }
-            if (beeWrapRef.current) {
-                beeWrapRef.current.style.transform = t;
-            }
-            if (labelRef.current) {
-                labelRef.current.style.transform = `translate3d(${x}px, ${y + 24}px, 0) translate(-50%, 0)`;
+            if (dotSquashRef.current) {
+                dotSquashRef.current.style.transform =
+                    stretch > 1.005
+                        ? `rotate(${angleDeg.toFixed(1)}deg) scale(${stretch.toFixed(3)}, ${squash.toFixed(3)})`
+                        : "none";
             }
         };
 
-        const syncBeeOrientation = () => {
-            if (!beeFlipRef.current) return;
-            const offsetX = dir > 0 ? "-88%" : "-12%";
-            beeFlipRef.current.style.transform = `translate(${offsetX}, -50%) scaleX(${dir}) rotate(${pitch.toFixed(1)}deg)`;
+        const stepJelly = () => {
+            const dx = targetX - dotX;
+            const dy = targetY - dotY;
+            vx = (vx + dx * stiffness) * damping;
+            vy = (vy + dy * stiffness) * damping;
+            dotX += vx;
+            dotY += vy;
+
+            const speed = Math.hypot(vx, vy);
+            const dist = Math.hypot(dx, dy);
+
+            const stretch = Math.min(1.42, 1 + speed * 0.024);
+            const squash = 1 / Math.sqrt(stretch);
+            const angleDeg = speed > 0.25 ? (Math.atan2(vy, vx) * 180) / Math.PI : 0;
+
+            paintDot(dotX, dotY, stretch, squash, angleDeg);
+
+            if (speed > 0.05 || dist > 0.15) {
+                springRaf = requestAnimationFrame(stepJelly);
+            } else {
+                dotX = targetX;
+                dotY = targetY;
+                vx = 0;
+                vy = 0;
+                paintDot(dotX, dotY, 1, 1, 0);
+                springRaf = 0;
+            }
         };
 
-        const schedulePitchSettle = () => {
-            if (rafId || reduced) return;
-            const step = () => {
-                pitch *= 0.82;
-                if (Math.abs(pitch) < 0.25) {
-                    pitch = 0;
-                    syncBeeOrientation();
-                    rafId = 0;
-                    return;
-                }
-                syncBeeOrientation();
-                rafId = requestAnimationFrame(step);
-            };
-            rafId = requestAnimationFrame(step);
-        };
-
-        // Ref-only wing flap (ZERO React re-renders!)
-        if (!reduced) {
-            wingTimer = setInterval(() => {
-                if (!lastVisible || !lastInHero) return;
-                wingUp = !wingUp;
-                if (beeUpRef.current) beeUpRef.current.style.opacity = wingUp ? "1" : "0";
-                if (beeDownRef.current) beeDownRef.current.style.opacity = wingUp ? "0" : "1";
-            }, WING_MS);
-        }
-
-        const updateZone = (target: Element | null) => {
-            const overHeader = Boolean(
-                target && target.closest("header, nav[aria-label='Primary Navigation']")
-            );
-            const nextInHero =
-                !overHeader &&
-                cachedHeroBottom > cachedHdrBottom + 120 &&
-                mouseY >= cachedHdrBottom &&
-                mouseY <= cachedHeroBottom - 8;
-            if (nextInHero !== lastInHero) {
-                lastInHero = nextInHero;
-                setInHero(nextInHero);
+        const wakeJelly = () => {
+            if (reduced) {
+                paintDot(targetX, targetY, 1, 1, 0);
+                return;
+            }
+            if (!springRaf) {
+                springRaf = requestAnimationFrame(stepJelly);
             }
         };
 
@@ -132,19 +196,32 @@ const CustomCursor = () => {
                 document.documentElement.classList.add("custom-cursor-active");
             }
 
-            const dx = e.clientX - mouseX;
-            const dy = e.clientY - mouseY;
-            mouseX = e.clientX;
-            mouseY = e.clientY;
+            if (wrapRef.current) {
+                wrapRef.current.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+            }
 
-            // Instant 0ms hardware-locked tracking!
-            syncPositions(mouseX, mouseY);
+            targetX = e.clientX + dotOffX;
+            targetY = e.clientY + dotOffY;
+            if (!initializedDot) {
+                initializedDot = true;
+                dotX = targetX;
+                dotY = targetY;
+                paintDot(dotX, dotY, 1, 1, 0);
+            } else {
+                wakeJelly();
+            }
 
-            if (lastInHero) {
-                if (Math.abs(dx) > 1.8) dir = dx >= 0 ? 1 : -1;
-                pitch = Math.max(-14, Math.min(14, dy * 0.9));
-                syncBeeOrientation();
-                schedulePitchSettle();
+            if (tagRef.current) {
+                const flipX = e.clientX > window.innerWidth - 104;
+                const flipY = e.clientY > window.innerHeight - 46;
+                if (flipX !== lastFlipX) {
+                    lastFlipX = flipX;
+                    tagRef.current.style.left = flipX ? "-58px" : "15px";
+                }
+                if (flipY !== lastFlipY) {
+                    lastFlipY = flipY;
+                    tagRef.current.style.top = flipY ? "-18px" : "16px";
+                }
             }
 
             if (!lastVisible) {
@@ -152,50 +229,36 @@ const CustomCursor = () => {
                 setVisible(true);
             }
 
+            if (e.target === lastTarget) return;
+            lastTarget = e.target;
+
             const target = e.target as HTMLElement | null;
-            updateZone(target);
-            if (!target) return;
+            if (!target || typeof target.closest !== "function") return;
 
-            const customZone = target.closest("[data-cursor]") as HTMLElement | null;
-            const zoneVal = customZone?.getAttribute("data-cursor");
+            const resolved = resolveHoverLabel(target);
 
-            let nextMode: CursorMode = "default";
-            let nextLabel = "";
-            if (zoneVal === "soft") {
-                nextMode = "soft";
-            } else if (zoneVal) {
-                nextMode = "label";
-                nextLabel = zoneVal;
-            } else if (target.closest('a, button, [role="button"], [role="tab"]')) {
-                nextMode = "pointer";
+            if (resolved.isTextField !== lastTextField) {
+                lastTextField = resolved.isTextField;
+                setTextField(resolved.isTextField);
             }
-
-            if (nextMode !== lastMode) {
-                lastMode = nextMode;
-                setCursorMode(nextMode);
+            if (resolved.isInteractive !== lastInteractive) {
+                lastInteractive = resolved.isInteractive;
+                setInteractive(resolved.isInteractive);
             }
-            if (nextLabel !== lastLabel) {
-                lastLabel = nextLabel;
-                setCursorLabel(nextLabel);
+            if (resolved.tag !== lastTag) {
+                lastTag = resolved.tag;
+                setTag(resolved.tag);
+                if (resolved.tag) setDisplayTag(resolved.tag);
             }
         };
 
-        const handleScroll = () => {
-            if (scrollRaf) return;
-            scrollRaf = requestAnimationFrame(() => {
-                scrollRaf = 0;
-                measureBounds();
-                if (!activated) return;
-                const elUnder = document.elementFromPoint(mouseX, mouseY);
-                updateZone(elUnder);
-            });
+        const handleMouseDown = () => {
+            setPressed(true);
+            if (!reduced && initializedDot) {
+                vy -= 3.2;
+                wakeJelly();
+            }
         };
-
-        const handleResize = () => {
-            measureBounds();
-        };
-
-        const handleMouseDown = () => setPressed(true);
         const handleMouseUp = () => setPressed(false);
         const handleMouseLeave = () => {
             if (lastVisible) {
@@ -215,154 +278,108 @@ const CustomCursor = () => {
         document.addEventListener("mouseup", handleMouseUp, { passive: true });
         document.addEventListener("mouseleave", handleMouseLeave);
         document.addEventListener("mouseenter", handleMouseEnter);
-        window.addEventListener("scroll", handleScroll, { passive: true });
-        window.addEventListener("resize", handleResize, { passive: true });
 
         return () => {
-            if (rafId) cancelAnimationFrame(rafId);
-            if (scrollRaf) cancelAnimationFrame(scrollRaf);
-            if (wingTimer) clearInterval(wingTimer);
+            if (springRaf) cancelAnimationFrame(springRaf);
             document.documentElement.classList.remove("custom-cursor-active");
             document.removeEventListener("mousemove", handleMouseMove);
             document.removeEventListener("mousedown", handleMouseDown);
             document.removeEventListener("mouseup", handleMouseUp);
             document.removeEventListener("mouseleave", handleMouseLeave);
             document.removeEventListener("mouseenter", handleMouseEnter);
-            window.removeEventListener("scroll", handleScroll);
-            window.removeEventListener("resize", handleResize);
         };
     }, []);
 
     const isDark = mode === "dark";
-    const isLabel = cursorMode === "label";
-    const isPointer = cursorMode === "pointer";
-    const isSoft = cursorMode === "soft";
-    const showBee = visible && inHero;
-    const showRound = visible && !inHero;
-
-    const beeShadow = isDark
-        ? "drop-shadow(0 0 8px rgba(251, 191, 36, 0.56)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45))"
-        : "drop-shadow(0 3px 5px rgba(15, 23, 42, 0.28))";
-
-    // GPU-only scale transform (ZERO width/height layout reflow!)
-    const ringScale = pressed ? 0.5 : isLabel ? 1 : isPointer ? 0.92 : isSoft ? 0.78 : 0.64;
-    const dotScale = pressed ? 1.45 : isPointer || isLabel ? 1.2 : 1;
+    const showCursor = visible && !textField;
+    const showTag = showCursor && tag.length > 0;
+    const arrowFill = isDark ? "#F4F4F5" : "#140A0D";
+    const arrowStroke = isDark ? "#140A0D" : "#F4F4F5";
+    const arrowScale = pressed ? 0.88 : interactive ? 1.05 : 1;
 
     return (
         <>
             <style>{SCOPED_CSS}</style>
 
-            {/* 1. HERO-ONLY: Instant-tracking fluttering golden honeybee */}
+            {/* Subtle jelly trailing dot anchored at exact static center (17.5, 18.5) */}
             <div
-                ref={beeWrapRef}
+                ref={dotWrapRef}
+                data-dot-offset="17.5x18.5"
                 aria-hidden="true"
                 className="pointer-events-none fixed left-0 top-0 z-[9998] hidden will-change-transform lg:block"
                 style={{
-                    opacity: showBee ? 1 : 0,
-                    transition: "opacity 120ms ease",
+                    opacity: showCursor && !showTag ? 1 : 0,
+                    transition: "opacity 110ms ease",
                 }}
             >
-                <div
-                    id="custom-bee-cursor"
-                    ref={beeFlipRef}
-                    className="relative h-[19px] w-[22px] origin-center will-change-transform"
-                    style={{ filter: beeShadow }}
-                >
-                    <div
-                        className="relative h-full w-full origin-center"
+                <span ref={dotSquashRef} className="block will-change-transform">
+                    <span
+                        className="figma-cursor-dot block h-[7px] w-[7px] rounded-full border-[1.5px]"
                         style={{
-                            transform: `scale(${pressed ? 0.86 : isPointer ? 1.18 : 1})`,
-                            transition: "transform 110ms cubic-bezier(0.34,1.56,0.64,1)",
+                            backgroundColor: "var(--accent)",
+                            borderColor: "var(--bg-primary)",
+                            transform: pressed
+                                ? "scale(1.25)"
+                                : interactive
+                                  ? "scale(1.2)"
+                                  : "scale(1)",
+                            transition: "transform 140ms cubic-bezier(0.23, 1, 0.32, 1)",
                         }}
-                    >
-                        <img
-                            ref={beeUpRef}
-                            src="/cat/bee-up.png"
-                            alt=""
-                            draggable={false}
-                            decoding="sync"
-                            loading="eager"
-                            className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-                            style={{ opacity: 1 }}
-                        />
-                        <img
-                            ref={beeDownRef}
-                            src="/cat/bee-down.png"
-                            alt=""
-                            draggable={false}
-                            decoding="sync"
-                            loading="eager"
-                            className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-                            style={{ opacity: 0 }}
-                        />
-                    </div>
-                </div>
+                    />
+                </span>
             </div>
 
-            {/* 2. BELOW HERO & NAVBAR: Outer div translates ONLY; inner span scales (100% locked center!) */}
             <div
-                ref={ringRef}
+                ref={wrapRef}
                 aria-hidden="true"
-                className="pointer-events-none fixed left-0 top-0 z-[9997] hidden h-[28px] w-[28px] will-change-transform lg:block"
+                className="pointer-events-none fixed left-0 top-0 z-[9999] hidden will-change-transform lg:block"
                 style={{
-                    opacity: showRound ? 1 : 0,
-                    transition: "opacity 120ms ease",
+                    opacity: showCursor ? 1 : 0,
+                    transition: "opacity 100ms ease",
                 }}
             >
-                <span
-                    className="block h-full w-full rounded-full"
+                {/* Crisp sharp Figma-style arrow — exact click hotspot pinned to (0, 0) */}
+                <svg
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    className="figma-cursor-arrow block"
                     style={{
-                        transform: `scale(${ringScale})`,
-                        border: "1.5px solid var(--accent)",
-                        backgroundColor:
-                            isPointer || isLabel
-                                ? "var(--accent-soft)"
-                                : "transparent",
-                        boxShadow: isDark
-                            ? isPointer || isLabel
-                                ? "0 0 12px var(--accent), 0 0 24px var(--accent-glow), inset 0 0 8px var(--accent-soft)"
-                                : "0 0 8px var(--accent-glow), inset 0 0 5px var(--accent-soft)"
-                            : isPointer || isLabel
-                              ? "0 0 10px var(--accent-glow), inset 0 0 6px var(--accent-soft)"
-                              : "0 0 6px var(--accent-glow)",
-                        transition:
-                            "transform 120ms cubic-bezier(0.22,1,0.36,1), background-color 120ms ease, box-shadow 120ms ease",
+                        transform: `translate(-1.8px, -1.8px) scale(${arrowScale})`,
+                        transformOrigin: "1.8px 1.8px",
+                        transition: "transform 130ms cubic-bezier(0.23, 1, 0.32, 1)",
                     }}
-                />
-            </div>
+                >
+                    <path
+                        d="M 2 2 L 20.5 10.6 L 12.2 12.7 L 9.5 21 Z"
+                        fill={arrowFill}
+                        stroke={arrowStroke}
+                        strokeWidth="1.5"
+                        strokeLinejoin="round"
+                    />
+                </svg>
 
-            {/* Exact center glowing dot (outer translates ONLY; inner scales!) */}
-            <div
-                ref={dotRef}
-                aria-hidden="true"
-                className="pointer-events-none fixed left-0 top-0 z-[9998] hidden h-[4px] w-[4px] will-change-transform lg:block"
-                style={{
-                    opacity: showRound ? 1 : 0,
-                    transition: "opacity 120ms ease",
-                }}
-            >
+                {/* Sleek Figma multiplayer tag pill trailing neatly beside tail on hover */}
                 <span
-                    className="block h-full w-full rounded-full"
+                    ref={tagRef}
+                    className="figma-cursor-tag absolute left-[15px] top-[16px] flex items-center whitespace-nowrap rounded-full px-2 py-[2.5px] font-mono-code text-[9px] font-bold uppercase leading-none tracking-[0.12em]"
                     style={{
-                        transform: `scale(${dotScale})`,
                         backgroundColor: "var(--accent)",
-                        boxShadow: isDark
-                            ? "0 0 8px var(--accent), 0 0 14px var(--accent)"
-                            : "0 0 6px var(--accent-glow)",
-                        transition: "transform 100ms ease",
+                        color: "var(--accent-fg)",
+                        border: "1px solid color-mix(in srgb, var(--bg-primary) 45%, transparent)",
+                        opacity: showTag ? 1 : 0,
+                        transform: showTag
+                            ? pressed
+                                ? "translate3d(0, 0, 0) scale(0.94)"
+                                : "translate3d(0, 0, 0) scale(1)"
+                            : "translate3d(-3px, -3px, 0) scale(0.84)",
+                        transformOrigin: "top left",
+                        transition:
+                            "transform 160ms cubic-bezier(0.23, 1, 0.32, 1), opacity 120ms ease",
                     }}
-                />
-            </div>
-
-            {/* Contextual card label pill */}
-            <div
-                ref={labelRef}
-                aria-hidden="true"
-                className="pointer-events-none fixed left-0 top-0 z-[9999] hidden items-center justify-center rounded-full border border-[var(--accent)] bg-[var(--bg-card-solid)] px-3 py-1 shadow-[0_8px_20px_-8px_var(--accent-glow)] transition-opacity duration-100 lg:flex"
-                style={{ opacity: visible && isLabel ? 1 : 0 }}
-            >
-                <span className="font-mono-code text-[10px] font-bold tracking-[0.16em] text-accent">
-                    {cursorLabel}
+                >
+                    {displayTag}
                 </span>
             </div>
         </>

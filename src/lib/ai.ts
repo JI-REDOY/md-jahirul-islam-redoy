@@ -2,6 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import { PortfolioBundle } from "./portfolio-data";
 import { buildPortfolioSystemPrompt } from "./portfolio-knowledge";
 import { extractSafeJsonObject } from "./validation";
+import { getDhakaYear } from "./date-utils";
 import { resolveBrandIcon } from "./icon-fetcher";
 import { DARK_COLOR_IDS, LIGHT_COLOR_IDS, sanitizeDarkColor, sanitizeLightColor } from "./theme-registry";
 import { Skill } from "@/types/skill.types";
@@ -408,8 +409,8 @@ Return ONLY valid JSON:
   "title": "Exact course/degree/certificate title",
   "issuer": "Issuing organization",
   "category": "Engineering" | "Education" | "AI" | "Cloud" | "Other",
-  "issueDate": "e.g. Mar 2026 or 2022 - 2026",
-  "year": "4-digit year e.g. 2026",
+  "issueDate": "e.g. Mar ${getDhakaYear()} or 2022 - ${getDhakaYear()}",
+  "year": "4-digit year e.g. ${getDhakaYear()}",
   "credentialId": "exact ID/GPA if visible, else empty string",
   "description": "1 crisp sentence summarizing the achievement",
   "skills": ["2 to 5 relevant skills shown or implied"]

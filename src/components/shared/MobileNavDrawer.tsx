@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useTheme, Color } from "@/context/ThemeContext";
 import { DARK_THEME_SWATCHES, LIGHT_THEME_SWATCHES } from "@/lib/theme-registry";
 import { usePortfolio } from "./PortfolioProvider";
+import { dispatchOpenLiveChat } from "@/lib/chat-types";
 import ModeToggle from "./ModeToggle";
 import VisitCounter from "./VisitCounter";
 
@@ -19,11 +20,11 @@ interface MobileNavItem {
 
 const ITEMS: (MobileNavItem & { toggleKey?: "projects" | "skills" | "certificates" | "about" | "contact" })[] = [
     { code: "00", label: "Home", hint: "Intro, roles & live status", href: "/#home", sectionId: "home" },
-    { code: "01", label: "Works", hint: "5 shipped full-stack apps", href: "/#projects", sectionId: "projects", toggleKey: "projects" },
-    { code: "02", label: "Skills", hint: "3D globe & 18 technologies", href: "/#skills", sectionId: "skills", toggleKey: "skills" },
+    { code: "01", label: "Works", hint: "Shipped full-stack apps", href: "/#projects", sectionId: "projects", toggleKey: "projects" },
+    { code: "02", label: "Skills", hint: "3D globe & tech matrix", href: "/#skills", sectionId: "skills", toggleKey: "skills" },
     { code: "03", label: "Credentials", hint: "Verified archive & degrees", href: "/#certificates", sectionId: "certificates", toggleKey: "certificates" },
     { code: "04", label: "About", hint: "ID pass, bio & history", href: "/#about", sectionId: "about", toggleKey: "about" },
-    { code: "05", label: "Contact", hint: "Direct dispatch & socials", href: "/#contact", sectionId: "contact", toggleKey: "contact" },
+    { code: "05", label: "Live Chat", hint: "Online · chat with Redoy", href: "/#contact", sectionId: "contact", toggleKey: "contact" },
 ];
 
 const DARK_SWATCHES = DARK_THEME_SWATCHES;
@@ -79,7 +80,7 @@ const MobileNavDrawer = ({
     onClose,
     onNavigate,
 }: MobileNavDrawerProps) => {
-    const { aboutData, contactLinks, siteConfig } = usePortfolio();
+    const { aboutData, contactLinks, siteConfig, projects, skills } = usePortfolio();
     const { mode, color, setColor } = useTheme();
     const isLight = mode === "light";
     const logo = isLight
@@ -242,6 +243,66 @@ const MobileNavDrawer = ({
                         <nav aria-label="Mobile menu sections" className="flex flex-col gap-1.5">
                             {ITEMS.filter((item) => !item.toggleKey || (siteConfig.sections ? siteConfig.sections[item.toggleKey] : true)).map((item) => {
                                 const isActive = activeSection === item.sectionId;
+                                const dynamicHint =
+                                    item.sectionId === "projects"
+                                        ? `${projects.length}+ shipped full-stack apps`
+                                        : item.sectionId === "skills"
+                                          ? `3D globe & ${skills.length}+ technologies`
+                                          : item.hint;
+                                if (item.sectionId === "contact") {
+                                    return (
+                                        <button
+                                            key={item.sectionId}
+                                            type="button"
+                                            onClick={() => {
+                                                onClose();
+                                                dispatchOpenLiveChat();
+                                            }}
+                                            className="group relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border px-3.5 py-2.5 text-left transition-all active:scale-[0.98]"
+                                            style={{
+                                                borderColor:
+                                                    "color-mix(in srgb, var(--accent) 42%, var(--border-hover))",
+                                                backgroundColor: "var(--accent-soft)",
+                                            }}
+                                        >
+                                            <span
+                                                className="font-mono-code text-[10px] font-bold tabular-nums"
+                                                style={{ color: "var(--accent)" }}
+                                            >
+                                                {item.code}
+                                            </span>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center gap-2">
+                                                    <p className="font-heading text-[14px] font-bold uppercase leading-tight tracking-[0.06em] text-[var(--text-primary)]">
+                                                        {item.label}
+                                                    </p>
+                                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 font-mono-code text-[8px] font-bold uppercase tracking-[0.1em]" style={{ color: emerald }}>
+                                                        <span className="relative flex h-1.5 w-1.5">
+                                                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75" style={{ backgroundColor: emerald }} />
+                                                            <span className="relative inline-flex h-1.5 w-1.5 rounded-full" style={{ backgroundColor: emerald }} />
+                                                        </span>
+                                                        Active
+                                                    </span>
+                                                </div>
+                                                <p className="mt-0.5 truncate text-[10.5px] text-[var(--text-secondary)]">
+                                                    {dynamicHint}
+                                                </p>
+                                            </div>
+                                            <svg
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                strokeWidth="2.1"
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                className="h-4 w-4 shrink-0 text-accent"
+                                                aria-hidden="true"
+                                            >
+                                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                                            </svg>
+                                        </button>
+                                    );
+                                }
                                 return (
                                     <Link
                                         key={item.sectionId}
@@ -288,7 +349,7 @@ const MobileNavDrawer = ({
                                                 {item.label}
                                             </p>
                                             <p className="mt-0.5 truncate text-[10.5px] text-[var(--text-muted)]">
-                                                {item.hint}
+                                                {dynamicHint}
                                             </p>
                                         </div>
 
@@ -430,9 +491,11 @@ const MobileNavDrawer = ({
                         </div>
                     </div>
 
-                    <Link
-                        href="/#contact"
-                        onClick={() => onNavigate("contact")}
+                    <a
+                        href={`mailto:${aboutData.email}?subject=${encodeURIComponent("Hiring Inquiry — Full Stack Developer")}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={onClose}
                         className="flex h-11 items-center justify-center gap-2 rounded-full font-heading text-xs font-extrabold uppercase tracking-[0.16em] transition-transform active:scale-[0.98]"
                         style={{
                             backgroundColor: "var(--accent)",
@@ -456,7 +519,7 @@ const MobileNavDrawer = ({
                             <path d="M7 17 17 7" />
                             <path d="M7 7h10v10" />
                         </svg>
-                    </Link>
+                    </a>
                 </div>
             </aside>
         </div>

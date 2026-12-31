@@ -420,12 +420,12 @@ const Certificates = () => {
             onPointerLeave={(e) => {
                 if (e.pointerType === "mouse") setIsPausedByHover(false);
             }}
-            className="relative flex scroll-mt-[106px] flex-col justify-center overflow-x-clip pb-8 pt-6 sm:scroll-mt-[116px] sm:pb-10 sm:pt-7 lg:min-h-[calc(100svh-142px)] lg:scroll-mt-[140px] lg:pb-4 lg:pt-3"
+            className="relative flex scroll-mt-[78px] flex-col justify-center overflow-x-clip pb-8 pt-6 sm:scroll-mt-[80px] sm:pb-10 sm:pt-7 lg:min-h-[calc(100svh-88px)] lg:scroll-mt-[86px] lg:pb-4 lg:pt-3"
         >
-            {/* Whisper-soft diagonal spotlight wash (pure gradient — zero GPU blur cost) */}
+            {/* Soft studio wash (rich in Light, whisper-subtle in Dark) */}
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 top-[34%] z-0 h-[520px] w-[920px] -translate-x-1/2 -translate-y-1/2 rounded-full"
+                className="studio-ambient-wash pointer-events-none absolute left-1/2 top-[34%] z-0 h-[520px] w-[920px] -translate-x-1/2 -translate-y-1/2 rounded-full"
                 style={{
                     background:
                         "radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) 16%, transparent) 0%, transparent 70%)",

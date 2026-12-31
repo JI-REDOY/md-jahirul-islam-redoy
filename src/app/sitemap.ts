@@ -28,7 +28,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return [
         {
             url: `${base}/`,
-            lastModified: new Date("2026-12-31T00:00:00.000Z"),
+            lastModified: new Date(),
             changeFrequency: "weekly",
             priority: 1.0,
             images: Array.from(imageSet),

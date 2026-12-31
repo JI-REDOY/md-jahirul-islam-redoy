@@ -5,19 +5,37 @@ import AdminStudioClient from "@/components/admin/AdminStudioClient";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-    title: "Studio",
-    robots: {
-        index: false,
-        follow: false,
-        nocache: true,
-        googleBot: {
+export async function generateMetadata({
+    params,
+}: {
+    params: Promise<{ adminSlug: string }>;
+}): Promise<Metadata> {
+    const { adminSlug } = await params;
+    const valid = isValidAdminSlug(adminSlug);
+    return {
+        title: "Studio",
+        robots: {
             index: false,
             follow: false,
-            noimageindex: true,
+            nocache: true,
+            googleBot: {
+                index: false,
+                follow: false,
+                noimageindex: true,
+            },
         },
-    },
-};
+        ...(valid
+            ? {
+                  manifest: `/api/admin-manifest/${adminSlug}`,
+                  appleWebApp: {
+                      capable: true,
+                      title: "JIR Studio",
+                      statusBarStyle: "black-translucent",
+                  },
+              }
+            : {}),
+    };
+}
 
 export default async function SecretAdminPage({
     params,
@@ -31,7 +49,7 @@ export default async function SecretAdminPage({
         notFound();
     }
 
-    const session = await getActiveAdminSession();
+    const session = await getActiveAdminSession(undefined, { cancelPendingLogout: true });
 
     return (
         <AdminStudioClient

@@ -10,6 +10,7 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import { PortfolioProvider } from "@/components/shared/PortfolioProvider";
 import PublicChromeShell from "@/components/shared/PublicChromeShell";
 import { getPortfolioBundleCached, PortfolioBundle } from "@/lib/portfolio-data";
+import { getDhakaIsoDate } from "@/lib/date-utils";
 import {
     DARK_COLOR_IDS,
     LIGHT_COLOR_IDS,
@@ -176,7 +177,7 @@ export const metadata: Metadata = {
 function buildThemeScript(defaults: ReturnType<typeof sanitizeThemeDefaults>): string {
     const darkList = JSON.stringify(DARK_COLOR_IDS);
     const lightList = JSON.stringify(LIGHT_COLOR_IDS);
-    return `(function(){try{var dMode=${JSON.stringify(defaults.mode)};var dDark=${JSON.stringify(defaults.darkColor)};var dLight=${JSON.stringify(defaults.lightColor)};var mk=${JSON.stringify(THEME_STORAGE_KEYS.mode)};var dk=${JSON.stringify(THEME_STORAGE_KEYS.dark)};var lk=${JSON.stringify(THEME_STORAGE_KEYS.light)};var dmk=${JSON.stringify(THEME_DEFAULT_KEYS.mode)};var ddk=${JSON.stringify(THEME_DEFAULT_KEYS.dark)};var dlk=${JSON.stringify(THEME_DEFAULT_KEYS.light)};if(localStorage.getItem(dmk)!==dMode){localStorage.removeItem(mk);localStorage.setItem(dmk,dMode);}if(localStorage.getItem(ddk)!==dDark){localStorage.removeItem(dk);localStorage.setItem(ddk,dDark);}if(localStorage.getItem(dlk)!==dLight){localStorage.removeItem(lk);localStorage.setItem(dlk,dLight);}var sm=localStorage.getItem(mk);var mode=(sm==='light'||sm==='dark')?sm:dMode;var rawD=localStorage.getItem(dk);var rawL=localStorage.getItem(lk);var ds=${darkList};var ls=${lightList};var c=mode==='dark'?(ds.indexOf(rawD)>=0?rawD:dDark):(ls.indexOf(rawL)>=0?rawL:dLight);document.documentElement.setAttribute('data-theme',mode+'-'+c);}catch(e){}})();`;
+    return `(function(){try{if(sessionStorage.getItem('jir_intro_seen_v1')==='1'){document.documentElement.classList.add('intro-seen');}var dMode=${JSON.stringify(defaults.mode)};var dDark=${JSON.stringify(defaults.darkColor)};var dLight=${JSON.stringify(defaults.lightColor)};var mk=${JSON.stringify(THEME_STORAGE_KEYS.mode)};var dk=${JSON.stringify(THEME_STORAGE_KEYS.dark)};var lk=${JSON.stringify(THEME_STORAGE_KEYS.light)};var dmk=${JSON.stringify(THEME_DEFAULT_KEYS.mode)};var ddk=${JSON.stringify(THEME_DEFAULT_KEYS.dark)};var dlk=${JSON.stringify(THEME_DEFAULT_KEYS.light)};if(localStorage.getItem(dmk)!==dMode){localStorage.removeItem(mk);localStorage.setItem(dmk,dMode);}if(localStorage.getItem(ddk)!==dDark){localStorage.removeItem(dk);localStorage.setItem(ddk,dDark);}if(localStorage.getItem(dlk)!==dLight){localStorage.removeItem(lk);localStorage.setItem(dlk,dLight);}var sm=localStorage.getItem(mk);var mode=(sm==='light'||sm==='dark')?sm:dMode;var rawD=localStorage.getItem(dk);var rawL=localStorage.getItem(lk);var ds=${darkList};var ls=${lightList};var c=mode==='dark'?(ds.indexOf(rawD)>=0?rawD:dDark):(ls.indexOf(rawL)>=0?rawL:dLight);document.documentElement.setAttribute('data-theme',mode+'-'+c);}catch(e){}})();`;
 }
 
 function buildJsonLdGraph(bundle: PortfolioBundle) {
@@ -276,7 +277,7 @@ function buildJsonLdGraph(bundle: PortfolioBundle) {
                 },
                 inLanguage: "en-US",
                 dateCreated: "2026-01-01",
-                dateModified: "2026-12-31",
+                dateModified: getDhakaIsoDate(),
             },
             {
                 "@type": "Person",

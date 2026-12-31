@@ -4,7 +4,6 @@ import Projects from "@/components/home/Projects";
 import Skills from "@/components/home/Skills";
 import Certificates from "@/components/home/Certificates";
 import About from "@/components/home/About";
-import Contact from "@/components/home/Contact";
 import { getPortfolioBundleCached } from "@/lib/portfolio-data";
 
 export default async function Home() {
@@ -16,11 +15,12 @@ export default async function Home() {
         about: true,
         contact: true,
         liveClock: true,
+        engineerCat: true,
     };
 
     return (
         <>
-            <div className="flex flex-col lg:h-[calc(100svh-138px)] lg:min-h-[540px]">
+            <div className="flex flex-col lg:h-[calc(100svh-86px)] lg:min-h-[540px]">
                 <Hero />
                 <TechMarquee />
             </div>
@@ -28,7 +28,6 @@ export default async function Home() {
             {s.skills && <Skills />}
             {s.certificates && <Certificates />}
             {s.about && <About />}
-            {s.contact && <Contact />}
         </>
     );
 }

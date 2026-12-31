@@ -5,13 +5,25 @@ import TypingText from "./TypingText";
 import HeroTechOrbit from "./HeroTechOrbit";
 import EngineerCat from "./EngineerCat";
 import { getPortfolioBundleCached } from "@/lib/portfolio-data";
+import { computePortfolioMetrics } from "@/lib/portfolio-metrics";
 
 const Hero = async () => {
-    const { siteConfig, aboutData } = await getPortfolioBundleCached();
+    const { siteConfig, aboutData, projects, skills } = await getPortfolioBundleCached();
     const roles = siteConfig.profile.headlineRoles;
     const leftStack = siteConfig.highlights;
-    const recruiterMetrics = siteConfig.metrics;
+    const { heroMetrics: recruiterMetrics } = computePortfolioMetrics({
+        projects,
+        skills,
+        aboutData,
+        siteConfig,
+    });
     const heroWordmark = (siteConfig.brand.heroWordmark?.trim() || "ENGINEER").toUpperCase();
+    const catSleep = siteConfig.sections?.catSleep !== false;
+    const catGreet = siteConfig.sections?.catGreet !== false;
+    const catPlay = siteConfig.sections?.catPlay !== false;
+    const showCat =
+        siteConfig.sections?.engineerCat !== false &&
+        (catSleep || catGreet || catPlay);
     const wordmarkSizeClass =
         heroWordmark.length >= 11
             ? "text-[min(7.8vw,11svh)] sm:text-[min(8.6vw,12svh)] lg:text-[min(7.8vw,13.5svh)] xl:text-[min(6.8rem,14svh)] 2xl:text-[min(7.9rem,14.5svh)]"
@@ -41,7 +53,7 @@ const Hero = async () => {
         <section
             id="home"
             aria-labelledby="hero-heading"
-            className="hero-section container-studio relative flex min-h-[calc(100svh-8.5rem)] flex-col justify-between pb-3 pt-1.5 sm:pb-3.5 sm:pt-2 lg:min-h-0 lg:flex-1 lg:pb-4 lg:pt-2.5"
+            className="hero-section container-studio relative flex min-h-[calc(100svh-5.25rem)] flex-col justify-between pb-3 pt-1.5 sm:pb-3.5 sm:pt-2 lg:min-h-0 lg:flex-1 lg:pb-4 lg:pt-2.5"
         >
             {/* UPPER FUTURISTIC ORBITRON MOTTO */}
             <div className="hero-motto animate-poster-rise relative z-30 flex shrink-0 flex-col items-center pt-2 text-center sm:pt-2.5">
@@ -57,14 +69,21 @@ const Hero = async () => {
                         </>
                     )}
                 </p>
+                <p className="mt-2 max-w-[64ch] text-[13px] font-medium leading-snug tracking-[0.01em] text-[var(--text-secondary)] sm:mt-2.5 sm:text-[14px] lg:text-[15px]">
+                    Great ideas die in drafts.{" "}
+                    <span className="font-semibold text-[var(--text-primary)]">
+                        Hire me, and watch yours{" "}
+                        <span className="text-accent">go live.</span>
+                    </span>
+                </p>
             </div>
 
             {/* CENTER SOLAR ECLIPSE HALO STAGE */}
             <div className="relative flex min-h-0 w-full flex-1 flex-col items-center justify-end pt-1 sm:pt-1.5">
                 <div className="relative flex w-full items-end justify-center">
-                    {/* Soft Atmospheric Radial Glow (pure gradient — zero GPU blur(110px) stall!) */}
+                    {/* Soft Studio Portrait Halo (full depth in Light, whisper-subtle in Dark) */}
                     <div
-                        className="pointer-events-none absolute left-1/2 top-[50%] -z-10 h-[340px] w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-full sm:h-[540px] sm:w-[620px] 2xl:h-[640px] 2xl:w-[720px]"
+                        className="studio-ambient-wash pointer-events-none absolute left-1/2 top-[50%] -z-10 h-[340px] w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-full transition-opacity duration-300 sm:h-[540px] sm:w-[620px] 2xl:h-[640px] 2xl:w-[720px]"
                         style={{
                             background:
                                 "radial-gradient(circle at center, color-mix(in srgb, var(--accent) 24%, transparent) 0%, color-mix(in srgb, var(--accent-2) 12%, transparent) 42%, transparent 72%)",
@@ -75,13 +94,12 @@ const Hero = async () => {
                     {/* Single Outer Dashed Orbit Ring + Rotating Upright Code Glyphs */}
                     <HeroTechOrbit />
 
-                    {/* Illuminated Solar Eclipse Crescent Ring Behind Portrait (scales smoothly by height!) */}
+                    {/* Crisp Solar Eclipse Hairline Ring Behind Portrait */}
                     <div
                         aria-hidden="true"
-                        className="hero-eclipse-ring pointer-events-none absolute left-1/2 top-[48%] z-0 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--accent)]/20"
+                        className="hero-eclipse-ring pointer-events-none absolute left-1/2 top-[48%] z-0 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--accent)]/25"
                         style={{
-                            boxShadow:
-                                "0 -2px 0 0 var(--poster-fill-bottom), 0 -14px 44px -10px var(--accent-glow), inset 0 2px 18px var(--accent-soft)",
+                            boxShadow: "0 -1.5px 0 0 var(--poster-fill-bottom)",
                         }}
                     />
 
@@ -119,10 +137,10 @@ const Hero = async () => {
                         ))}
                     </div>
 
-                    {/* LAYER 1 (BACK): Futuristic Orbitron Wordmark — grounded flush onto the bottom hairline */}
+                    {/* LAYER 1 (BACK): Futuristic Orbitron Wordmark — raised slightly for balanced framing */}
                     <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex select-none justify-center overflow-hidden"
+                        className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex select-none justify-center overflow-hidden sm:bottom-5 lg:bottom-6"
                     >
                         <span className={`poster-wordmark-back whitespace-nowrap uppercase leading-[0.82] ${wordmarkSizeClass}`}>
                             {heroWordmark}
@@ -163,25 +181,32 @@ const Hero = async () => {
                     {/* LAYER 3 (FOREGROUND ECHO): Crisp Hairline Outline Across Sleeves */}
                     <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex select-none justify-center overflow-hidden"
+                        className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex select-none justify-center overflow-hidden sm:bottom-5 lg:bottom-6"
                     >
                         <span className={`poster-wordmark-front whitespace-nowrap uppercase leading-[0.82] ${wordmarkSizeClass}`}>
                             {heroWordmark}
                         </span>
                     </div>
 
-                    {/* Wordmark Last-Letter Cat Anchor & Interactive Black Cat Companion (grounded flush with wordmark!) */}
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex select-none justify-center">
-                        <div className="relative inline-block">
-                            <span
-                                aria-hidden="true"
-                                className={`poster-wordmark-back invisible whitespace-nowrap uppercase leading-[0.82] ${wordmarkSizeClass}`}
-                            >
-                                {heroWordmark}
-                            </span>
-                            <EngineerCat />
+                    {/* Wordmark Last-Letter Cat Anchor & Interactive Black Cat Companion (synced with raised wordmark!) */}
+                    {showCat && (
+                        <div className="pointer-events-none absolute inset-x-0 bottom-4 flex select-none justify-center sm:bottom-5 lg:bottom-6">
+                            <div className="relative inline-block">
+                                <span
+                                    aria-hidden="true"
+                                    className={`poster-wordmark-back invisible whitespace-nowrap uppercase leading-[0.82] ${wordmarkSizeClass}`}
+                                >
+                                    {heroWordmark}
+                                </span>
+                                <EngineerCat
+                                    key={`${catSleep ? 1 : 0}-${catGreet ? 1 : 0}-${catPlay ? 1 : 0}`}
+                                    allowSleep={catSleep}
+                                    allowGreet={catGreet}
+                                    allowPlay={catPlay}
+                                />
+                            </div>
                         </div>
-                    </div>
+                    )}
 
                     {/* Seamless hairline anchor keeps Hero grounded without painting an opaque band over micro-dots */}
                 </div>
@@ -264,12 +289,14 @@ const Hero = async () => {
                         </a>
                     )}
 
-                    <Link
-                        href="#contact"
+                    <a
+                        href={`mailto:${aboutData.email}?subject=${encodeURIComponent("Hiring Inquiry — Full Stack Developer")}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         className="btn-atelier-contrast inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-3 text-xs font-bold uppercase tracking-[0.12em]"
                     >
                         Hire Me
-                    </Link>
+                    </a>
                 </div>
             </div>
         </section>

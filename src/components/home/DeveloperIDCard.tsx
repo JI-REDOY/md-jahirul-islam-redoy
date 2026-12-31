@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { usePortfolio } from "@/components/shared/PortfolioProvider";
 import { useTheme } from "@/context/ThemeContext";
+import { resolveDynamicYearToken } from "@/lib/date-utils";
 import { SiteConfig } from "@/data/siteConfig";
 import { AboutData } from "@/types/about.types";
 
@@ -119,16 +120,20 @@ const DeveloperIDCard = ({
     const linkedin = contactLinks.find((c) => c.platform === "linkedin");
 
     const idCfg = siteConfig.idCard;
-    const frontHeader = idCfg?.frontHeader?.trim() || "Engineer Pass · 026";
+    const frontHeader = resolveDynamicYearToken(
+        idCfg?.frontHeader?.trim() || "Engineer Pass · 026"
+    );
     const roleLabel = idCfg?.roleLabel?.trim() || "Full Stack Developer";
     const statusBadge = idCfg?.statusBadge?.trim() || "Open";
-    const frontSerial = idCfg?.frontSerial?.trim() || "JIR-2026-CSE";
+    const frontSerial = resolveDynamicYearToken(
+        idCfg?.frontSerial?.trim() || "JIR-2026-CSE"
+    );
     const frontLocation = idCfg?.frontLocation?.trim() || "DHAKA · BD";
     const backStripeText =
         idCfg?.backStripeText?.trim() || "Bangladesh University · BSc CSE · Official Pass";
     const cardholderLabel = idCfg?.cardholderLabel?.trim() || "Verified Cardholder";
     const backSubtitle = idCfg?.backSubtitle?.trim() || "Full Stack Developer · Dhaka, BD";
-    const secCode = idCfg?.secCode?.trim() || "026";
+    const secCode = resolveDynamicYearToken(idCfg?.secCode?.trim() || "026");
     const degreeLabel = idCfg?.degree?.trim() || "BSc CSE";
     // Auto-sync CGPA directly from About -> Education when idCard.cgpa is blank!
     const eduGrade = aboutData.education?.[0]?.grade
@@ -138,7 +143,9 @@ const DeveloperIDCard = ({
     const timezoneLabel = idCfg?.timezoneLabel?.trim() || "GMT+6";
     const backStack =
         Array.isArray(idCfg?.stack) && idCfg.stack.length > 0 ? idCfg.stack : BACK_STACK;
-    const backSerial = idCfg?.backSerial?.trim() || "JIR-2026-0192";
+    const backSerial = resolveDynamicYearToken(
+        idCfg?.backSerial?.trim() || "JIR-2026-0192"
+    );
     const footerMotto = idCfg?.footerMotto?.trim() || "Think Before You Make";
     const signatureUrl = idCfg?.signatureUrl || null;
     const qrImageUrl = idCfg?.qrImageUrl || null;

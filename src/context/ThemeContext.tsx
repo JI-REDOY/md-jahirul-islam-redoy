@@ -180,14 +180,8 @@ export const ThemeProvider = ({
             }
 
             const doc = document as DocumentWithVT;
-            if (options?.modeChanged && typeof doc.startViewTransition === "function") {
-                const originX = options.origin?.x ?? Math.max(48, window.innerWidth - 96);
-                const originY = options.origin?.y ?? 30;
-                const endRadius = Math.hypot(
-                    Math.max(originX, window.innerWidth - originX),
-                    Math.max(originY, window.innerHeight - originY)
-                );
-
+            if (typeof doc.startViewTransition === "function") {
+                const isModeSwitch = Boolean(options?.modeChanged);
                 const seq = ++vtSeqRef.current;
                 const root = document.documentElement;
                 root.classList.add("theme-vt-active");
@@ -200,19 +194,39 @@ export const ThemeProvider = ({
                     transition.ready
                         .then(() => {
                             if (seq !== vtSeqRef.current) return;
-                            root.animate(
-                                {
-                                    clipPath: [
-                                        `circle(0px at ${originX}px ${originY}px)`,
-                                        `circle(${endRadius}px at ${originX}px ${originY}px)`,
-                                    ],
-                                },
-                                {
-                                    duration: 420,
-                                    easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-                                    pseudoElement: "::view-transition-new(root)",
-                                }
-                            );
+                            if (isModeSwitch) {
+                                const originX =
+                                    options?.origin?.x ??
+                                    Math.max(48, window.innerWidth - 96);
+                                const originY = options?.origin?.y ?? 30;
+                                const endRadius = Math.hypot(
+                                    Math.max(originX, window.innerWidth - originX),
+                                    Math.max(originY, window.innerHeight - originY)
+                                );
+                                root.animate(
+                                    {
+                                        clipPath: [
+                                            `circle(0px at ${originX}px ${originY}px)`,
+                                            `circle(${endRadius}px at ${originX}px ${originY}px)`,
+                                        ],
+                                    },
+                                    {
+                                        duration: 380,
+                                        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+                                        pseudoElement: "::view-transition-new(root)",
+                                    }
+                                );
+                            } else {
+                                // Silky GPU crossfade for accent swatches — ZERO 1,500-node DOM reflow lag!
+                                root.animate(
+                                    { opacity: [0, 1] },
+                                    {
+                                        duration: 240,
+                                        easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+                                        pseudoElement: "::view-transition-new(root)",
+                                    }
+                                );
+                            }
                         })
                         .catch(() => {
                             // Interrupted view transition — safely ignored
@@ -233,7 +247,7 @@ export const ThemeProvider = ({
                 }
             }
 
-            runSurfaceFade(340, applyFn);
+            runSurfaceFade(260, applyFn);
         },
         [runSurfaceFade]
     );

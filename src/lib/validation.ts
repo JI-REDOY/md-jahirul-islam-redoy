@@ -181,6 +181,10 @@ export const siteConfigSchema = z.object({
             about: z.boolean(),
             contact: z.boolean(),
             liveClock: z.boolean(),
+            engineerCat: z.boolean().optional(),
+            catSleep: z.boolean().optional(),
+            catGreet: z.boolean().optional(),
+            catPlay: z.boolean().optional(),
         })
         .optional(),
     idCard: z

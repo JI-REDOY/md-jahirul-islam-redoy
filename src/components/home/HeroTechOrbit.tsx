@@ -141,7 +141,7 @@ export default function HeroTechOrbit() {
                                 ref={(el) => {
                                     dotRefs.current[idx] = el;
                                 }}
-                                className="absolute left-1/2 top-1/2 h-1.5 w-1.5 rounded-full bg-[var(--accent)] opacity-80 shadow-[0_0_8px_var(--accent)] will-change-transform"
+                                className="absolute left-1/2 top-1/2 h-1.5 w-1.5 rounded-full bg-[var(--accent)] opacity-80"
                                 style={{
                                     left: "50%",
                                     top: "50%",
@@ -153,7 +153,7 @@ export default function HeroTechOrbit() {
                                     glyphRefs.current[idx] = el;
                                 }}
                                 title={glyph.title}
-                                className="absolute left-1/2 top-1/2 flex h-7 min-w-[34px] items-center justify-center rounded-full border border-[var(--accent)]/40 bg-[var(--bg-card-solid)] px-2 font-poster text-[8.5px] font-bold tracking-[0.06em] text-accent shadow-[0_0_12px_-4px_var(--accent-glow)] will-change-transform sm:h-8 sm:min-w-[40px] sm:px-2.5 sm:text-[9.5px] 2xl:h-9 2xl:min-w-[44px] 2xl:text-[10.5px]"
+                                className="absolute left-1/2 top-1/2 flex h-7 min-w-[34px] items-center justify-center rounded-full border border-[var(--accent)]/40 bg-[var(--bg-card-solid)] px-2 font-poster text-[8.5px] font-bold tracking-[0.06em] text-accent will-change-transform sm:h-8 sm:min-w-[40px] sm:px-2.5 sm:text-[9.5px] 2xl:h-9 2xl:min-w-[44px] 2xl:text-[10.5px]"
                                 style={{
                                     left: "50%",
                                     top: "50%",

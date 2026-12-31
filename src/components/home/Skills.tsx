@@ -86,6 +86,10 @@ const Skills = () => {
     const [activeSkill, setActiveSkill] = useState<Skill>(
         () => skills.find((s) => s.name === "Next.js") ?? skills[0]
     );
+    const barsRef = useRef<HTMLDivElement>(null);
+    const [barsVisible, setBarsVisible] = useState(false);
+    const [barAnimPct, setBarAnimPct] = useState(0);
+    const [barReplayKey, setBarReplayKey] = useState(0);
 
     // Smooth GPU sliding pill for Globe | Matrix view switcher
     const viewRowRef = useRef<HTMLDivElement>(null);
@@ -224,8 +228,63 @@ const Skills = () => {
         [frontend.length, backend.length, tools.length, ai.length, feAvg, beAvg, toolsAvg, aiAvg]
     );
 
+    // Trigger Discipline Mix 0 -> target% animation whenever section enters view
+    useEffect(() => {
+        const el = barsRef.current;
+        if (!el || typeof IntersectionObserver === "undefined") {
+            const raf = requestAnimationFrame(() => setBarsVisible(true));
+            return () => cancelAnimationFrame(raf);
+        }
+        const io = new IntersectionObserver(
+            ([entry]) => {
+                if (entry.isIntersecting) {
+                    setBarsVisible(true);
+                    io.disconnect();
+                }
+            },
+            { threshold: 0.2 }
+        );
+        io.observe(el);
+        return () => io.disconnect();
+    }, [viewMode]);
+
+    // Smooth 0 -> 100% eased count-up synchronized with the GPU scaleX progress bars
+    useEffect(() => {
+        if (!barsVisible) return;
+        const reduced =
+            typeof window !== "undefined" &&
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (reduced) {
+            const raf = requestAnimationFrame(() => setBarAnimPct(1));
+            return () => cancelAnimationFrame(raf);
+        }
+
+        let rafId = 0;
+        const durationMs = 760;
+        const startedAt = performance.now();
+
+        const tick = (now: number) => {
+            const t = Math.min(1, (now - startedAt) / durationMs);
+            // Smooth cubic-out matching cubic-bezier(0.22, 1, 0.36, 1)
+            const eased = 1 - Math.pow(1 - t, 3);
+            setBarAnimPct(eased);
+            if (t < 1) {
+                rafId = requestAnimationFrame(tick);
+            }
+        };
+
+        rafId = requestAnimationFrame(() => {
+            setBarAnimPct(0);
+            rafId = requestAnimationFrame(tick);
+        });
+        return () => cancelAnimationFrame(rafId);
+    }, [barsVisible, barReplayKey]);
+
     const handleFilterChange = (next: FilterKey) => {
         setFilter(next);
+        if (next === "All" || next !== filter) {
+            setBarReplayKey((k) => k + 1);
+        }
         if (next !== "All" && activeSkill.category !== next) {
             const firstMatch = skills.find((s) => s.category === next);
             if (firstMatch) setActiveSkill(firstMatch);
@@ -379,14 +438,14 @@ const Skills = () => {
         <section
             id="skills"
             aria-labelledby="skills-heading"
-            className="skills-bp-grid relative flex scroll-mt-[106px] flex-col justify-center overflow-x-clip pb-8 pt-8 sm:scroll-mt-[116px] sm:pb-10 sm:pt-10 lg:min-h-[calc(100svh-142px)] lg:scroll-mt-[140px] lg:pb-4 lg:pt-4 xl:pb-5 xl:pt-5"
+            className="skills-bp-grid relative flex scroll-mt-[78px] flex-col justify-center overflow-x-clip pb-8 pt-8 sm:scroll-mt-[80px] sm:pb-10 sm:pt-10 lg:min-h-[calc(100svh-88px)] lg:scroll-mt-[86px] lg:pb-4 lg:pt-4 xl:pb-5 xl:pt-5"
         >
-            {/* Quiet atmospheric theme wash — zero loud neon */}
+            {/* Soft studio wash (rich in Light, whisper-subtle in Dark) */}
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute right-[16%] top-[44%] z-0 h-[520px] w-[640px] -translate-y-1/2 rounded-full"
+                className="studio-ambient-wash pointer-events-none absolute right-[16%] top-[44%] z-0 h-[520px] w-[640px] -translate-y-1/2 rounded-full"
                 style={{
-                    background: `radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) ${isLight ? 9 : 13}%, transparent) 0%, transparent 70%)`,
+                    background: `radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) ${isLight ? 10 : 12}%, transparent) 0%, transparent 70%)`,
                 }}
             />
 
@@ -762,14 +821,16 @@ const Skills = () => {
                                 </div>
                             </div>
 
-                            {/* Middle: Discipline Balance Micro-Bars (clickable!) */}
-                            <div className="relative z-10 my-3 flex flex-col gap-2">
+                            {/* Middle: Discipline Balance Micro-Bars (GPU 0 -> target% animated + clickable!) */}
+                            <div ref={barsRef} className="relative z-10 my-3 flex flex-col gap-2">
                                 <div className="mb-0.5 flex items-center justify-between font-mono-code text-[9px] font-bold uppercase tracking-[0.18em] text-[var(--text-muted)]">
                                     <span>Discipline Mix</span>
                                     <span className="opacity-70">Click to filter</span>
                                 </div>
-                                {disciplineBars.map((bar) => {
-                                    const active = activeSkill.category === bar.key;
+                                {disciplineBars.map((bar, idx) => {
+                                    const active = filter === "All" || filter === bar.key;
+                                    const displayAvg = Math.round(bar.avg * barAnimPct);
+                                    const scaleTarget = (bar.avg * barAnimPct) / 100;
                                     return (
                                         <button
                                             key={bar.key}
@@ -796,14 +857,15 @@ const Skills = () => {
                                                             : "var(--text-secondary)",
                                                     }}
                                                 >
-                                                    {bar.avg}%
+                                                    {displayAvg}%
                                                 </span>
                                             </div>
                                             <div className="h-[4px] w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
                                                 <div
-                                                    className="h-full rounded-full transition-all duration-500"
+                                                    className="h-full w-full origin-left rounded-full transition-colors duration-200 will-change-transform"
                                                     style={{
-                                                        width: `${bar.avg}%`,
+                                                        transform: `scaleX(${Math.min(1, Math.max(0, scaleTarget)).toFixed(4)})`,
+                                                        transitionDelay: `${idx * 25}ms`,
                                                         backgroundColor: active
                                                             ? "var(--accent)"
                                                             : isLight

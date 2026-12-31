@@ -3,22 +3,35 @@
 import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 
+const INTRO_SEEN_KEY = "jir_intro_seen_v1";
+
 const IntroLoader = () => {
     const [show, setShow] = useState(true);
     const [phase, setPhase] = useState<"enter" | "slide" | "fade">("enter");
     const [logoStyle, setLogoStyle] = useState<React.CSSProperties>({});
 
     const logoRef = useRef<HTMLDivElement>(null);
+    const startedHereRef = useRef(false);
 
     useEffect(() => {
+        let alreadySeen = false;
+        try {
+            alreadySeen = window.sessionStorage.getItem(INTRO_SEEN_KEY) === "1";
+        } catch {
+            alreadySeen = false;
+        }
+
         const prefersReduced = window.matchMedia(
             "(prefers-reduced-motion: reduce)"
         ).matches;
 
-        if (prefersReduced) {
+        if ((alreadySeen && !startedHereRef.current) || prefersReduced) {
             const raf = requestAnimationFrame(() => setShow(false));
             return () => cancelAnimationFrame(raf);
         }
+
+        // Guard React 19 StrictMode double-mount so the first tab load always completes its flight into the Navbar!
+        startedHereRef.current = true;
 
         let fadeTimer: ReturnType<typeof setTimeout> | undefined;
         let hideTimer: ReturnType<typeof setTimeout> | undefined;
@@ -44,8 +57,11 @@ const IntroLoader = () => {
                             navRect.height / 2 -
                             (introRect.top + introRect.height / 2);
 
+                        const nextTransform = `translate3d(${deltaX.toFixed(1)}px, ${deltaY.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
+                        logoRef.current.style.transformOrigin = "center center";
+                        logoRef.current.style.transform = nextTransform;
                         setLogoStyle({
-                            transform: `translate3d(${deltaX.toFixed(1)}px, ${deltaY.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`,
+                            transform: nextTransform,
                             transformOrigin: "center center",
                         });
                     }
@@ -53,13 +69,18 @@ const IntroLoader = () => {
 
                 setPhase("slide");
 
-                // Wait for the full 700ms flight to finish landing on the navbar logo
-                // before dissolving the curtain to reveal the page!
+                // Mark as seen only AFTER the logo lands in the Navbar so StrictMode never kills the intro!
                 fadeTimer = setTimeout(() => {
+                    try {
+                        window.sessionStorage.setItem(INTRO_SEEN_KEY, "1");
+                    } catch {
+                        // ignore private storage restrictions
+                    }
                     setPhase("fade");
                 }, 740);
 
                 hideTimer = setTimeout(() => {
+                    document.documentElement.classList.add("intro-seen");
                     setShow(false);
                 }, 1090);
             });
@@ -76,8 +97,16 @@ const IntroLoader = () => {
 
     return (
         <div
-            onClick={() => setShow(false)}
-            className={`fixed inset-0 z-[9999] flex items-center justify-center transition-opacity duration-300 ease-out ${
+            onClick={() => {
+                try {
+                    window.sessionStorage.setItem(INTRO_SEEN_KEY, "1");
+                } catch {
+                    // ignore
+                }
+                document.documentElement.classList.add("intro-seen");
+                setShow(false);
+            }}
+            className={`intro-loader-root fixed inset-0 z-[9999] flex items-center justify-center transition-opacity duration-300 ease-out ${
                 phase === "fade"
                     ? "pointer-events-none opacity-0"
                     : "opacity-100"

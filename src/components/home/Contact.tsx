@@ -359,7 +359,7 @@ const Contact = () => {
         <section
             id="contact"
             aria-labelledby="contact-heading"
-            className="skills-bp-grid relative flex scroll-mt-[106px] flex-col justify-center overflow-x-clip pb-9 pt-9 sm:scroll-mt-[116px] sm:pb-11 sm:pt-11 lg:min-h-[calc(100svh-142px)] lg:scroll-mt-[140px] lg:pb-4 lg:pt-4 xl:pb-6 xl:pt-5"
+            className="skills-bp-grid relative flex scroll-mt-[78px] flex-col justify-center overflow-x-clip pb-9 pt-9 sm:scroll-mt-[80px] sm:pb-11 sm:pt-11 lg:min-h-[calc(100svh-88px)] lg:scroll-mt-[86px] lg:pb-4 lg:pt-4 xl:pb-6 xl:pt-5"
         >
             {/* Quiet atmospheric accent wash — pure radial-gradient (zero GPU blur cost) */}
             <div

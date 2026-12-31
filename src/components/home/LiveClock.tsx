@@ -95,7 +95,11 @@ function formatDhakaNow(): ClockSnapshot {
     };
 }
 
-export default function LiveClock() {
+export default function LiveClock({
+    variant = "default",
+}: {
+    variant?: "default" | "nav";
+}) {
     const [clock, setClock] = useState<ClockSnapshot | null>(null);
     const [is24h, setIs24h] = useState(false);
 
@@ -112,11 +116,60 @@ export default function LiveClock() {
     const hours = clock ? (is24h ? clock.hours24 : clock.hours12) : "--";
     const secPct = clock ? (clock.secNum / 59) * 100 : 0;
 
+    if (variant === "nav") {
+        return (
+            <button
+                type="button"
+                onClick={() => setIs24h((prev) => !prev)}
+                className="group relative hidden h-[28px] shrink-0 select-none items-center gap-2 overflow-hidden rounded-full border border-[var(--border-color)] bg-[var(--bg-card)] px-2.5 transition-[border-color,transform] duration-200 hover:border-[var(--accent)]/55 active:scale-[0.98] sm:inline-flex"
+                title={`Dhaka, Bangladesh (UTC+6) · Click to switch to ${is24h ? "12-hour" : "24-hour"} format`}
+                aria-label={
+                    clock
+                        ? `Current Dhaka time: ${clock.weekday}, ${clock.day} ${clock.month}, ${hours}:${clock.minutes}:${clock.seconds} ${is24h ? "24-hour" : clock.period} BST. Click to toggle 12 or 24 hour format.`
+                        : "Current Dhaka time"
+                }
+                aria-pressed={is24h}
+            >
+                <span
+                    aria-hidden="true"
+                    className="h-[5.5px] w-[5.5px] shrink-0 rounded-full bg-[var(--accent)]"
+                />
+                <span className="hidden font-mono-code text-[9.5px] font-semibold tracking-[0.1em] text-[var(--text-secondary)] 2xl:inline">
+                    {clock ? `${clock.weekday} ${clock.day}` : "--- --"}
+                </span>
+                <span aria-hidden="true" className="hidden h-2.5 w-px bg-[var(--border-hover)] 2xl:inline" />
+                <span className="flex items-baseline font-mono-code text-[11px] font-bold leading-none tabular-nums tracking-[0.03em] text-[var(--text-primary)]">
+                    <span>{hours}</span>
+                    <span className="mx-[1px] text-accent">:</span>
+                    <span>{clock ? clock.minutes : "--"}</span>
+                    <span className="ml-[2px] hidden text-[9.5px] font-semibold text-accent/90 xl:inline">
+                        {clock ? clock.seconds : "--"}
+                    </span>
+                </span>
+                <span className="font-mono-code text-[8.5px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    {is24h ? "24H" : clock ? clock.period : "--"}
+                </span>
+                <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 left-0 right-0 h-[1.5px] bg-[var(--border-color)]/50"
+                >
+                    <span
+                        className="block h-full transition-[width] duration-700 ease-linear"
+                        style={{
+                            width: `${secPct.toFixed(1)}%`,
+                            backgroundColor: "var(--accent)",
+                        }}
+                    />
+                </span>
+            </button>
+        );
+    }
+
     return (
         <button
             type="button"
             onClick={() => setIs24h((prev) => !prev)}
-            className="group relative hidden h-[32px] select-none items-center gap-3 overflow-hidden rounded-full border px-3.5 backdrop-blur-md transition-[border-color,box-shadow,transform] duration-200 hover:border-[var(--accent)]/55 active:scale-[0.985] md:inline-flex"
+            className="group relative hidden h-[32px] select-none items-center gap-3 overflow-hidden rounded-full border px-3.5 transition-[border-color,transform] duration-200 hover:border-[var(--accent)]/55 active:scale-[0.985] md:inline-flex"
             style={{
                 borderColor: "color-mix(in srgb, var(--accent) 22%, var(--border-hover))",
                 backgroundColor: "color-mix(in srgb, var(--bg-card-solid) 86%, transparent)",
@@ -131,7 +184,6 @@ export default function LiveClock() {
             }
             aria-pressed={is24h}
         >
-            {/* Subtle specular top hairline */}
             <span
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-6 top-0 h-px opacity-65"
@@ -141,15 +193,8 @@ export default function LiveClock() {
                 }}
             />
 
-            {/* Zone 1: Live beacon + compact mono date */}
             <span className="flex items-center gap-2 font-mono-code text-[10px] leading-none">
-                <span className="relative flex h-[6px] w-[6px] shrink-0">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--accent)] opacity-55" />
-                    <span
-                        className="relative inline-flex h-[6px] w-[6px] rounded-full bg-[var(--accent)]"
-                        style={{ boxShadow: "0 0 6px var(--accent)" }}
-                    />
-                </span>
+                <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-[var(--accent)]" />
                 <span className="font-bold tracking-[0.12em] text-accent">
                     {clock ? clock.weekday : "---"}
                 </span>
@@ -160,11 +205,10 @@ export default function LiveClock() {
 
             <span aria-hidden="true" className="h-3 w-px bg-[var(--border-hover)]" />
 
-            {/* Zone 2: Horological mono readout (zero nested box clutter!) */}
             <span className="flex items-baseline gap-1.5 font-mono-code leading-none tabular-nums">
                 <span className="flex items-baseline text-[13px] font-bold tracking-[0.04em] text-[var(--text-primary)]">
                     <span>{hours}</span>
-                    <span className="mx-[1px] animate-pulse text-accent">:</span>
+                    <span className="mx-[1px] text-accent">:</span>
                     <span>{clock ? clock.minutes : "--"}</span>
                     <span className="ml-[2px] text-[10px] font-semibold text-accent/90">
                         {clock ? clock.seconds : "--"}
@@ -175,7 +219,6 @@ export default function LiveClock() {
                 </span>
             </span>
 
-            {/* Zone 3: Unboxed quiet vibe signifier */}
             {clock?.vibeLabel && (
                 <>
                     <span aria-hidden="true" className="hidden h-3 w-px bg-[var(--border-hover)] lg:block" />
@@ -186,7 +229,6 @@ export default function LiveClock() {
                 </>
             )}
 
-            {/* Silent 60-second laser sweep bar along bottom rim */}
             <span
                 aria-hidden="true"
                 className="pointer-events-none absolute bottom-0 left-0 right-0 h-[1.5px] bg-[var(--border-color)]/60"
@@ -197,7 +239,6 @@ export default function LiveClock() {
                         width: `${secPct.toFixed(1)}%`,
                         background:
                             "linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--accent) 45%, transparent) 55%, var(--accent) 100%)",
-                        boxShadow: "0 0 6px var(--accent-glow)",
                     }}
                 />
             </span>

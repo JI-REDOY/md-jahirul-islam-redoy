@@ -16,8 +16,8 @@ function getClientPromise(): Promise<MongoClient> {
         }
         const client = new MongoClient(uri, {
             maxPoolSize: 8,
-            serverSelectionTimeoutMS: 4500,
-            connectTimeoutMS: 5000,
+            serverSelectionTimeoutMS: 8000,
+            connectTimeoutMS: 8000,
         });
         globalThis.__portfolioMongoClientPromise = client.connect().catch((err) => {
             globalThis.__portfolioMongoClientPromise = undefined;
@@ -45,4 +45,6 @@ export const COLLECTIONS = {
     rateLimits: "admin_rate_limits",
     auditLogs: "admin_audit_logs",
     media: "media_assets",
+    chatThreads: "live_chat_threads",
+    chatMessages: "live_chat_messages",
 } as const;

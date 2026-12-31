@@ -23,9 +23,11 @@ import AdminLoginGate from "./AdminLoginGate";
 import AdminProjectsTab from "./AdminProjectsTab";
 import AdminCertificatesTab from "./AdminCertificatesTab";
 import AdminIdCardTab from "./AdminIdCardTab";
+import AdminLiveChatTab from "./AdminLiveChatTab";
 import AdminChatDock, { ChatMsg } from "./AdminChatDock";
 import TiltCard3D from "./TiltCard3D";
 import { broadcastPortfolioUpdate } from "@/lib/live-sync";
+import { getDhakaYear } from "@/lib/date-utils";
 import { removeImageBgClient } from "@/lib/bg-remove-client";
 
 type TabId =
@@ -37,6 +39,7 @@ type TabId =
     | "idcard"
     | "about"
     | "contacts"
+    | "livechat"
     | "assistant"
     | "security";
 
@@ -50,6 +53,41 @@ interface SystemStatus {
     sessionCount: number;
     auditCount: number;
     currentSessionShort: string;
+}
+
+interface BeforeInstallPromptEvent extends Event {
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+function playChatChime() {
+    try {
+        const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext?: typeof AudioContext })
+                .webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const beep = (freq: number, start: number, dur: number) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, now + start);
+            gain.gain.setValueAtTime(0.001, now + start);
+            gain.gain.exponentialRampToValueAtTime(0.09, now + start + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + start);
+            osc.stop(now + start + dur + 0.02);
+        };
+        beep(660, 0, 0.14);
+        beep(880, 0.12, 0.18);
+        setTimeout(() => void ctx.close().catch(() => {}), 500);
+    } catch {
+        // ignore audio policy restrictions
+    }
 }
 
 interface AuditLogItem {
@@ -283,6 +321,16 @@ const NAV_ITEMS: {
         ),
     },
     {
+        id: "livechat",
+        label: "Live Chat",
+        subtitle: "Real-time visitor & recruiter inbox",
+        icon: (
+            <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+        ),
+    },
+    {
         id: "security",
         label: "Security & TG",
         subtitle: "Telegram 2FA, sessions & audit log",
@@ -369,6 +417,12 @@ export default function AdminStudioClient({
     const [skills, setSkills] = useState<Skill[]>([]);
     const [certificates, setCertificates] = useState<Certificate[]>([]);
     const [contacts, setContacts] = useState<ContactLink[]>([]);
+    const [chatUnread, setChatUnread] = useState(0);
+    const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+    const [isStandalonePwa, setIsStandalonePwa] = useState(false);
+    const [notifPerm, setNotifPerm] = useState<"default" | "granted" | "denied" | "unsupported">("default");
+    const swRegRef = useRef<ServiceWorkerRegistration | null>(null);
+    const prevUnreadRef = useRef<number | null>(null);
 
     // Baseline snapshots for dirty detection
     const [baseline, setBaseline] = useState({
@@ -528,6 +582,163 @@ export default function AdminStudioClient({
         });
         return () => cancelAnimationFrame(id);
     }, [authed, tab, loadSecurity]);
+
+    const handleChatUnread = useCallback(
+        (nextCount: number, latestSender?: string, latestPreview?: string) => {
+            setChatUnread(nextCount);
+            const prev = prevUnreadRef.current;
+            prevUnreadRef.current = nextCount;
+            if (prev === null || nextCount <= prev) return;
+
+            playChatChime();
+            if (typeof window === "undefined" || !("Notification" in window)) return;
+            if (Notification.permission !== "granted") return;
+
+            const title = latestSender
+                ? `Live Chat · ${latestSender}`
+                : `New Live Chat Message (${nextCount} unread)`;
+            const body = latestPreview || "A visitor just sent a message in your portfolio chat.";
+
+            if (swRegRef.current && "showNotification" in swRegRef.current) {
+                void swRegRef.current
+                    .showNotification(title, {
+                        body,
+                        icon: "/icon-192.png",
+                        badge: "/icon-192.png",
+                        tag: "jir-live-chat",
+                    })
+                    .catch(() => {});
+            } else {
+                try {
+                    new Notification(title, { body, icon: "/icon-192.png", tag: "jir-live-chat" });
+                } catch {
+                    // ignore
+                }
+            }
+        },
+        []
+    );
+
+    // Register Admin-ONLY Service Worker + capture Install Prompt (never leaks on public site!)
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        const raf = requestAnimationFrame(() => {
+            const standalone =
+                window.matchMedia("(display-mode: standalone)").matches ||
+                Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
+            setIsStandalonePwa(standalone);
+            if (!("Notification" in window)) setNotifPerm("unsupported");
+            else setNotifPerm(Notification.permission);
+        });
+
+        const onBeforeInstall = (e: Event) => {
+            e.preventDefault();
+            setInstallPrompt(e as BeforeInstallPromptEvent);
+        };
+        const onInstalled = () => {
+            setInstallPrompt(null);
+            setIsStandalonePwa(true);
+            notify("JI Redoy Studio installed as an app!");
+        };
+        window.addEventListener("beforeinstallprompt", onBeforeInstall);
+        window.addEventListener("appinstalled", onInstalled);
+
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker
+                .register(`/api/admin-sw/${slug}`, { scope: `/${slug}` })
+                .then((reg) => {
+                    swRegRef.current = reg;
+                })
+                .catch(() => {
+                    // non-fatal
+                });
+        }
+
+        return () => {
+            cancelAnimationFrame(raf);
+            window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+            window.removeEventListener("appinstalled", onInstalled);
+        };
+    }, [slug, notify]);
+
+    const handleInstallPwa = async () => {
+        if (!installPrompt) {
+            notify("On Android Chrome: menu ⋮ → Install app. On iPhone Safari: Share → Add to Home Screen.");
+            return;
+        }
+        await installPrompt.prompt();
+        const choice = await installPrompt.userChoice.catch(() => ({ outcome: "dismissed" as const }));
+        if (choice.outcome === "accepted") {
+            setInstallPrompt(null);
+        }
+    };
+
+    const handleEnableNotifications = async () => {
+        if (typeof window === "undefined" || !("Notification" in window)) {
+            notify("Notifications are not supported in this browser.", "err");
+            return;
+        }
+        const perm = await Notification.requestPermission();
+        setNotifPerm(perm);
+        if (perm === "granted") {
+            notify("Live Chat push alerts enabled!");
+            playChatChime();
+        } else {
+            notify("Notification permission blocked in browser settings.", "err");
+        }
+    };
+
+    useEffect(() => {
+        if (!authed || tab === "livechat") return;
+        const pollUnread = async () => {
+            if (document.visibilityState !== "visible") return;
+            try {
+                const res = await fetch("/api/admin/chat/threads", { cache: "no-store" });
+                if (!res.ok) return;
+                const data = (await res.json()) as {
+                    totalUnread?: number;
+                    threads?: Array<{ name?: string; lastMessageText?: string; unreadByAdmin?: number }>;
+                };
+                if (typeof data.totalUnread === "number") {
+                    const newest = data.threads?.find((t) => (t.unreadByAdmin || 0) > 0);
+                    handleChatUnread(data.totalUnread, newest?.name, newest?.lastMessageText);
+                }
+            } catch {
+                // ignore
+            }
+        };
+        void pollUnread();
+        const id = window.setInterval(() => void pollUnread(), 5000);
+        return () => window.clearInterval(id);
+    }, [authed, tab, handleChatUnread]);
+
+    // Auto-logout security: leaving/closing Admin schedules server-side session revocation (~4.5s),
+    // while F5/reload on Admin automatically cancels it so quick refreshes never force re-OTP.
+    useEffect(() => {
+        if (!authed) return;
+        const onPageHide = () => {
+            try {
+                navigator.sendBeacon("/api/admin/auth/logout?grace=1");
+            } catch {
+                // ignore
+            }
+        };
+        const onPageShow = (e: PageTransitionEvent) => {
+            if (e.persisted) {
+                void fetch("/api/admin/overview", { cache: "no-store" })
+                    .then((res) => {
+                        if (res.status === 401) setAuthed(false);
+                    })
+                    .catch(() => {});
+            }
+        };
+        window.addEventListener("pagehide", onPageHide);
+        window.addEventListener("pageshow", onPageShow);
+        return () => {
+            window.removeEventListener("pagehide", onPageHide);
+            window.removeEventListener("pageshow", onPageShow);
+        };
+    }, [authed]);
 
     const handleLogout = async () => {
         await fetch("/api/admin/auth/logout", { method: "POST" });
@@ -1024,7 +1235,7 @@ export default function AdminStudioClient({
                     {
                         role: String(msg.draft.role || "Developer"),
                         organization: String(msg.draft.organization || "Company"),
-                        period: String(msg.draft.period || "2026"),
+                        period: String(msg.draft.period || getDhakaYear()),
                         bullets: Array.isArray(msg.draft.bullets)
                             ? msg.draft.bullets.map(String)
                             : ["Built scalable features."],
@@ -1042,7 +1253,7 @@ export default function AdminStudioClient({
                     {
                         degree: String(msg.draft.degree || "Degree"),
                         institution: String(msg.draft.institution || "Institution"),
-                        period: String(msg.draft.period || "2026"),
+                        period: String(msg.draft.period || getDhakaYear()),
                         grade: String(msg.draft.grade || "GPA"),
                     },
                 ],
@@ -1328,7 +1539,9 @@ export default function AdminStudioClient({
                                     ? certificates.length
                                     : item.id === "contacts"
                                       ? contacts.length
-                                      : null;
+                                      : item.id === "livechat" && chatUnread > 0
+                                        ? chatUnread
+                                        : null;
                         const isDirty =
                             (item.id === "brand" && dirtyFlags.brand) ||
                             (item.id === "idcard" && dirtyFlags.brand) ||
@@ -1528,6 +1741,16 @@ export default function AdminStudioClient({
                             <ModeToggle variant="admin" />
                         </div>
 
+                        {!isStandalonePwa && installPrompt && (
+                            <button
+                                type="button"
+                                onClick={() => void handleInstallPwa()}
+                                className="hidden h-9 items-center gap-1.5 rounded-full border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-3.5 text-xs font-bold text-accent transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] sm:flex"
+                            >
+                                Install App
+                            </button>
+                        )}
+
                         <Link
                             href="/"
                             target="_blank"
@@ -1537,7 +1760,7 @@ export default function AdminStudioClient({
                         </Link>
 
                         {/* Persistent AI Copilot Chat Toggle */}
-                        {tab !== "assistant" && (
+                        {tab !== "assistant" && tab !== "livechat" && (
                             <>
                                 <button
                                     type="button"
@@ -1700,7 +1923,7 @@ export default function AdminStudioClient({
                                                     Auto-save Live
                                                 </span>
                                             </div>
-                                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+                                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
                                                 {(
                                                     [
                                                         ["projects", "Projects"],
@@ -1709,10 +1932,11 @@ export default function AdminStudioClient({
                                                         ["about", "About"],
                                                         ["contact", "Contact"],
                                                         ["liveClock", "Live Clock"],
+                                                        ["engineerCat", "Hero Cat"],
                                                     ] as const
                                                 ).map(([key, label]) => {
                                                     const active = siteConfig.sections
-                                                        ? siteConfig.sections[key]
+                                                        ? (siteConfig.sections[key] ?? true)
                                                         : true;
                                                     return (
                                                         <button
@@ -1731,6 +1955,10 @@ export default function AdminStudioClient({
                                                                         about: siteConfig.sections?.about ?? true,
                                                                         contact: siteConfig.sections?.contact ?? true,
                                                                         liveClock: siteConfig.sections?.liveClock ?? true,
+                                                                        engineerCat: siteConfig.sections?.engineerCat ?? true,
+                                                                        catSleep: siteConfig.sections?.catSleep ?? true,
+                                                                        catGreet: siteConfig.sections?.catGreet ?? true,
+                                                                        catPlay: siteConfig.sections?.catPlay ?? true,
                                                                         [key]: !active,
                                                                     },
                                                                 };
@@ -1742,7 +1970,7 @@ export default function AdminStudioClient({
                                                                     setSiteConfig(prevConfig);
                                                                 }
                                                             }}
-                                                            className="flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-left transition-colors"
+                                                            className="flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left transition-colors"
                                                             style={{
                                                                 borderColor: active
                                                                     ? "color-mix(in srgb, #34d399 45%, transparent)"
@@ -1788,6 +2016,91 @@ export default function AdminStudioClient({
                                                         </button>
                                                     );
                                                 })}
+                                            </div>
+
+                                            {/* Granular Hero Cat Movement Permissions */}
+                                            <div
+                                                className={`mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--surface-recessed)]/70 px-3 py-2 transition-opacity ${
+                                                    siteConfig.sections?.engineerCat === false ? "opacity-45" : ""
+                                                }`}
+                                            >
+                                                <div className="flex flex-wrap items-baseline gap-2">
+                                                    <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+                                                        Cat Actions
+                                                    </span>
+                                                    <span className="text-[11px] text-[var(--text-muted)]">
+                                                        Sudhu Sleep ba iccha moto je kono combo rakho
+                                                    </span>
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    {(
+                                                        [
+                                                            ["catSleep", "Sleep"],
+                                                            ["catGreet", "Say Hi"],
+                                                            ["catPlay", "Play"],
+                                                        ] as const
+                                                    ).map(([catKey, catLabel]) => {
+                                                        const enabled = siteConfig.sections?.[catKey] !== false;
+                                                        return (
+                                                            <button
+                                                                key={catKey}
+                                                                type="button"
+                                                                role="switch"
+                                                                aria-checked={enabled}
+                                                                disabled={siteConfig.sections?.engineerCat === false}
+                                                                onClick={async () => {
+                                                                    const prevConfig = siteConfig;
+                                                                    const nextConfig: SiteConfig = {
+                                                                        ...siteConfig,
+                                                                        sections: {
+                                                                            projects: siteConfig.sections?.projects ?? true,
+                                                                            skills: siteConfig.sections?.skills ?? true,
+                                                                            certificates: siteConfig.sections?.certificates ?? true,
+                                                                            about: siteConfig.sections?.about ?? true,
+                                                                            contact: siteConfig.sections?.contact ?? true,
+                                                                            liveClock: siteConfig.sections?.liveClock ?? true,
+                                                                            engineerCat: siteConfig.sections?.engineerCat ?? true,
+                                                                            catSleep: siteConfig.sections?.catSleep ?? true,
+                                                                            catGreet: siteConfig.sections?.catGreet ?? true,
+                                                                            catPlay: siteConfig.sections?.catPlay ?? true,
+                                                                            [catKey]: !enabled,
+                                                                        },
+                                                                    };
+                                                                    setSiteConfig(nextConfig);
+                                                                    const ok = await saveSiteConfig(nextConfig);
+                                                                    if (ok) {
+                                                                        notify(`Cat "${catLabel}" turned ${!enabled ? "ON" : "OFF"} — live!`);
+                                                                    } else {
+                                                                        setSiteConfig(prevConfig);
+                                                                    }
+                                                                }}
+                                                                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono-code text-[10px] font-bold uppercase tracking-[0.1em] transition-colors disabled:cursor-not-allowed"
+                                                                style={{
+                                                                    borderColor: enabled
+                                                                        ? "color-mix(in srgb, #34d399 50%, transparent)"
+                                                                        : "var(--border-hover)",
+                                                                    backgroundColor: enabled
+                                                                        ? "rgba(16,185,129,0.14)"
+                                                                        : "var(--bg-card-solid)",
+                                                                    color: enabled
+                                                                        ? "#34d399"
+                                                                        : "var(--text-muted)",
+                                                                }}
+                                                            >
+                                                                <span
+                                                                    aria-hidden="true"
+                                                                    className="h-1.5 w-1.5 rounded-full"
+                                                                    style={{
+                                                                        backgroundColor: enabled
+                                                                            ? "#34d399"
+                                                                            : "var(--text-muted)",
+                                                                    }}
+                                                                />
+                                                                {catLabel}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
                                             </div>
                                         </div>
 
@@ -2758,7 +3071,7 @@ export default function AdminStudioClient({
                                                     <div className="flex justify-end">
                                                         <button
                                                             type="button"
-                                                            onClick={() => setAboutData({ ...aboutData, education: [...aboutData.education, { degree: "New Degree", institution: "Institution", period: "2026", grade: "GPA" }] })}
+                                                            onClick={() => setAboutData({ ...aboutData, education: [...aboutData.education, { degree: "New Degree", institution: "Institution", period: String(getDhakaYear()), grade: "GPA" }] })}
                                                             className="rounded-full border border-[var(--border-hover)] px-4 py-1.5 text-xs font-bold hover:border-[var(--accent)] hover:text-accent"
                                                         >
                                                             + Add Education
@@ -2797,7 +3110,7 @@ export default function AdminStudioClient({
                                                     <div className="flex justify-end">
                                                         <button
                                                             type="button"
-                                                            onClick={() => setAboutData({ ...aboutData, experience: [...aboutData.experience, { role: "New Role", organization: "Company", period: "2026", bullets: ["Key impact"] }] })}
+                                                            onClick={() => setAboutData({ ...aboutData, experience: [...aboutData.experience, { role: "New Role", organization: "Company", period: String(getDhakaYear()), bullets: ["Key impact"] }] })}
                                                             className="rounded-full border border-[var(--border-hover)] px-4 py-1.5 text-xs font-bold hover:border-[var(--accent)] hover:text-accent"
                                                         >
                                                             + Add Experience
@@ -3005,6 +3318,14 @@ export default function AdminStudioClient({
                                     </div>
                                 )}
 
+                                {/* ===================================== LIVE VISITOR CHAT INBOX */}
+                                {tab === "livechat" && (
+                                    <AdminLiveChatTab
+                                        onUnreadChange={handleChatUnread}
+                                        notify={notify}
+                                    />
+                                )}
+
                                 {/* ===================================== AI ASSISTANT FULL MESSENGER */}
                                 {tab === "assistant" && (
                                     <div key="tab-assistant" className="tab-switch-in h-full min-h-[520px] lg:min-h-0">
@@ -3072,6 +3393,50 @@ export default function AdminStudioClient({
                                                     >
                                                         Save
                                                     </button>
+                                                </div>
+
+                                                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-color)] pt-3.5">
+                                                    <div>
+                                                        <p className="font-heading text-xs font-bold uppercase tracking-[0.1em] text-[var(--text-primary)]">
+                                                            Mobile App &amp; Live Alerts (Admin Only)
+                                                        </p>
+                                                        <p className="text-[11px] text-[var(--text-muted)]">
+                                                            {isStandalonePwa
+                                                                ? "Installed as standalone app · Alerts: "
+                                                                : "Install Studio on your phone + enable alerts. "}
+                                                            {isStandalonePwa && notifPerm}
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-2">
+                                                        {!isStandalonePwa && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => void handleInstallPwa()}
+                                                                className="rounded-full border border-[var(--border-hover)] px-3.5 py-1.5 text-[11px] font-bold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-accent"
+                                                            >
+                                                                Install App
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => void handleEnableNotifications()}
+                                                            className="rounded-full px-3.5 py-1.5 text-[11px] font-bold"
+                                                            style={{
+                                                                backgroundColor:
+                                                                    notifPerm === "granted"
+                                                                        ? "rgba(16,185,129,0.16)"
+                                                                        : "var(--accent)",
+                                                                color:
+                                                                    notifPerm === "granted"
+                                                                        ? "#34d399"
+                                                                        : "var(--accent-fg)",
+                                                            }}
+                                                        >
+                                                            {notifPerm === "granted"
+                                                                ? "Alerts ON ✓"
+                                                                : "Enable Alerts"}
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             </div>
 
@@ -3222,7 +3587,7 @@ export default function AdminStudioClient({
                     </main>
 
                     {/* Right-Side Persistent Docked AI Copilot Chat Drawer (Desktop) */}
-                    {chatDockOpen && tab !== "assistant" && (
+                    {chatDockOpen && tab !== "assistant" && tab !== "livechat" && (
                         <aside className="hidden h-full w-[328px] shrink-0 lg:block xl:w-[344px] 2xl:w-[384px]">
                             <AdminChatDock
                                 messages={chatMessages}
@@ -3241,7 +3606,7 @@ export default function AdminStudioClient({
             </div>
 
             {/* Mobile Floating AI Chat Drawer */}
-            {mobileChatOpen && tab !== "assistant" && (
+            {mobileChatOpen && tab !== "assistant" && tab !== "livechat" && (
                 <div
                     className="fixed inset-0 z-50 flex items-end justify-end bg-black/60 backdrop-blur-sm lg:hidden"
                     onClick={(e) => {
