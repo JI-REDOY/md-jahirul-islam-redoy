@@ -1579,7 +1579,7 @@ export default function AdminStudioClient({
                 {/* Main Split Area: Stage + Persistent AI Chat Dock */}
                 <div className="flex min-h-0 flex-1 overflow-hidden">
                     {/* Scroll-Contained Active Workspace Stage */}
-                    <main className="studio-scroll min-w-0 flex-1 overflow-y-auto p-4 sm:p-5 lg:overflow-hidden lg:p-5">
+                    <main className="studio-scroll min-w-0 flex-1 overflow-y-auto p-3.5 sm:p-4 lg:p-3.5 xl:p-4">
                         {loading || !siteConfig || !aboutData ? (
                             <div className="flex h-full min-h-[280px] items-center justify-center rounded-[24px] border border-[var(--border-color)] bg-[var(--bg-card-solid)] text-sm text-[var(--text-muted)]">
                                 Loading Studio workspace...
@@ -1588,7 +1588,7 @@ export default function AdminStudioClient({
                             <div className="flex h-full min-h-0 flex-col">
                                 {/* ===================================== OVERVIEW */}
                                 {tab === "overview" && (
-                                    <div key="tab-overview" className="studio-view-enter flex h-full min-h-0 flex-col gap-4">
+                                    <div key="tab-overview" className="studio-view-enter flex min-h-0 flex-1 flex-col gap-2.5 xl:gap-3">
                                         {/* Universal AI Quick Command Bar */}
                                         <form
                                             onSubmit={(e) => {
@@ -1600,21 +1600,21 @@ export default function AdminStudioClient({
                                                 void handleAssistantSend(txt);
                                             }}
                                             data-busy={chatBusy}
-                                            className="studio-ai-bar flex shrink-0 items-center gap-2.5 rounded-2xl p-2 pl-4"
+                                            className="studio-ai-bar flex shrink-0 items-center gap-2.5 rounded-2xl p-1.5 pl-3.5"
                                         >
-                                            <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" className="shrink-0 text-accent">
+                                            <svg width={15} height={15} viewBox="0 0 24 24" fill="currentColor" className="shrink-0 text-accent">
                                                 <path d={iconPaths.googlegemini} />
                                             </svg>
                                             <input
                                                 value={overviewCmd}
                                                 onChange={(e) => setOverviewCmd(e.target.value)}
                                                 placeholder="Ask AI to add or edit anything... e.g. 'Docker, PostgreSQL, Figma add koro icon soho'"
-                                                className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--text-muted)]"
+                                                className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--text-muted)]"
                                             />
                                             <button
                                                 type="submit"
                                                 disabled={chatBusy || !overviewCmd.trim()}
-                                                className="h-9 shrink-0 rounded-full px-4 font-heading text-xs font-bold transition-transform active:scale-[0.97] disabled:opacity-45"
+                                                className="h-8 shrink-0 rounded-full px-4 font-heading text-xs font-bold transition-transform active:scale-[0.97] disabled:opacity-45"
                                                 style={{ backgroundColor: "var(--accent)", color: "var(--accent-fg)" }}
                                             >
                                                 {chatBusy ? "Working..." : "Run AI"}
@@ -1637,7 +1637,7 @@ export default function AdminStudioClient({
                                         )}
 
                                         {/* 4 Interactive 3D KPI Tiles */}
-                                        <div className="grid shrink-0 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+                                        <div className="grid shrink-0 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
                                             {[
                                                 {
                                                     label: "Projects",
@@ -1664,20 +1664,22 @@ export default function AdminStudioClient({
                                                     go: "security" as TabId,
                                                 },
                                             ].map((kpi) => (
-                                                <TiltCard3D key={kpi.label} maxTilt={7} className="rounded-[22px]">
+                                                <TiltCard3D key={kpi.label} maxTilt={7} className="rounded-[20px]">
                                                     <button
                                                         type="button"
                                                         onClick={() => setTab(kpi.go)}
-                                                        className="flex w-full flex-col items-start rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] p-5 text-left transition-colors hover:border-[var(--accent)]"
+                                                        className="flex w-full items-center justify-between gap-3 rounded-[20px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] px-4 py-3 text-left transition-colors hover:border-[var(--accent)]"
                                                     >
-                                                        <span className="text-xs font-semibold text-[var(--text-muted)]">
-                                                            {kpi.label}
-                                                        </span>
-                                                        <span className="mt-1.5 font-heading text-4xl font-extrabold leading-none tabular-nums text-[var(--text-primary)]">
+                                                        <div className="min-w-0">
+                                                            <span className="block text-[11.5px] font-semibold text-[var(--text-muted)]">
+                                                                {kpi.label}
+                                                            </span>
+                                                            <span className="mt-0.5 block truncate text-[11px] font-medium text-accent">
+                                                                {kpi.note}
+                                                            </span>
+                                                        </div>
+                                                        <span className="font-heading text-3xl font-extrabold leading-none tabular-nums text-[var(--text-primary)]">
                                                             {kpi.val}
-                                                        </span>
-                                                        <span className="mt-2 text-xs font-medium text-accent">
-                                                            {kpi.note}
                                                         </span>
                                                     </button>
                                                 </TiltCard3D>
@@ -1685,21 +1687,21 @@ export default function AdminStudioClient({
                                         </div>
 
                                         {/* Section Visibility ON/OFF Toggle Switches (Auto-Save Live!) */}
-                                        <div className="shrink-0 rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] p-4 sm:px-5">
-                                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                                                <div>
+                                        <div className="shrink-0 rounded-[20px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] px-4 py-2.5 sm:px-5">
+                                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                                                     <h2 className="font-heading text-sm font-bold text-[var(--text-primary)]">
                                                         Website Sections ON / OFF
                                                     </h2>
-                                                    <p className="text-[11.5px] text-[var(--text-muted)]">
-                                                        Switch click korlei sathe sathe live portfolio te section hide/show hobe (auto-saved).
+                                                    <p className="text-[11px] text-[var(--text-muted)]">
+                                                        Click korlei live site e instant hide/show hobe.
                                                     </p>
                                                 </div>
-                                                <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 font-mono-code text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
+                                                <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 font-mono-code text-[9.5px] font-semibold uppercase tracking-wider text-emerald-400">
                                                     Auto-save Live
                                                 </span>
                                             </div>
-                                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+                                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
                                                 {(
                                                     [
                                                         ["projects", "Projects"],
@@ -1741,7 +1743,7 @@ export default function AdminStudioClient({
                                                                     setSiteConfig(prevConfig);
                                                                 }
                                                             }}
-                                                            className="flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-left transition-colors"
+                                                            className="flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-left transition-colors"
                                                             style={{
                                                                 borderColor: active
                                                                     ? "color-mix(in srgb, #34d399 45%, transparent)"
@@ -1819,14 +1821,14 @@ export default function AdminStudioClient({
                                             };
 
                                             return (
-                                                <div className="shrink-0 rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] p-4 sm:px-5">
-                                                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                                                        <div>
+                                                <div className="shrink-0 rounded-[20px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] px-4 py-2.5 sm:px-5">
+                                                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                                        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                                                             <h2 className="font-heading text-sm font-bold text-[var(--text-primary)]">
                                                                 Default Visitor Theme
                                                             </h2>
-                                                            <p className="text-[11.5px] text-[var(--text-muted)]">
-                                                                Notun visitor ra ei colour e website dekhbe; client nijer Navbar thekeo change korte parbe.
+                                                            <p className="text-[11px] text-[var(--text-muted)]">
+                                                                Notun visitor ei colour e dekhbe; client Navbar thekeo change korte parbe.
                                                             </p>
                                                         </div>
                                                         <div className="flex flex-wrap items-center gap-2">
@@ -1849,7 +1851,7 @@ export default function AdminStudioClient({
                                                         </div>
                                                     </div>
 
-                                                    <div className="grid gap-3 xl:grid-cols-12">
+                                                    <div className="grid gap-2.5 xl:grid-cols-12">
                                                         {/* Default Mode Toggle */}
                                                         <div className="flex flex-col gap-1.5 xl:col-span-3">
                                                             <span className="font-mono-code text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
@@ -1946,14 +1948,14 @@ export default function AdminStudioClient({
                                         })()}
 
                                         {/* Bottom Balanced 2-Column Cockpit */}
-                                        <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-12">
+                                        <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-12">
                                             {/* Integrations + DB Sync */}
-                                            <div className="flex flex-col justify-between gap-4 rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] p-5 xl:col-span-6">
+                                            <div className="flex flex-col justify-between gap-2.5 rounded-[20px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] px-4 py-3.5 xl:col-span-6">
                                                 <div>
-                                                    <h2 className="font-heading text-lg font-bold">
+                                                    <h2 className="font-heading text-base font-bold">
                                                         System &amp; Integrations
                                                     </h2>
-                                                    <div className="mt-3 flex flex-col gap-2.5 text-sm">
+                                                    <div className="mt-2 flex flex-col gap-1.5 text-[13px]">
                                                         {[
                                                             ["MongoDB Atlas", status?.dbConfigured],
                                                             ["Cloudinary CDN", status?.cloudinaryConfigured],
@@ -1963,13 +1965,13 @@ export default function AdminStudioClient({
                                                         ].map(([label, ok]) => (
                                                             <div
                                                                 key={String(label)}
-                                                                className="flex items-center justify-between border-b border-[var(--border-color)]/60 pb-2"
+                                                                className="flex items-center justify-between border-b border-[var(--border-color)]/60 pb-1.5"
                                                             >
                                                                 <span className="text-[var(--text-secondary)]">
                                                                     {label}
                                                                 </span>
                                                                 <span
-                                                                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                                                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                                                                         ok
                                                                             ? "bg-emerald-500/15 text-emerald-400"
                                                                             : "bg-amber-500/15 text-amber-300"
@@ -1982,11 +1984,11 @@ export default function AdminStudioClient({
                                                     </div>
                                                 </div>
 
-                                                <div className="flex flex-wrap gap-2.5 pt-2">
+                                                <div className="flex flex-wrap gap-2 pt-1">
                                                     <button
                                                         type="button"
                                                         onClick={() => handleSeed(false)}
-                                                        className="rounded-full px-5 py-2.5 font-heading text-xs font-bold transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
+                                                        className="rounded-full px-4 py-2 font-heading text-xs font-bold transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
                                                         style={{
                                                             backgroundColor: "var(--accent)",
                                                             color: "var(--accent-fg)",
@@ -1997,7 +1999,7 @@ export default function AdminStudioClient({
                                                     <button
                                                         type="button"
                                                         onClick={() => handleSeed(true)}
-                                                        className="rounded-full border border-amber-500/45 px-4 py-2.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/10"
+                                                        className="rounded-full border border-amber-500/45 px-4 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/10"
                                                     >
                                                         Reset DB from static
                                                     </button>
@@ -2005,10 +2007,10 @@ export default function AdminStudioClient({
                                             </div>
 
                                             {/* Visual Skill Breakdown + Quick Actions */}
-                                            <div className="flex flex-col justify-between gap-4 rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] p-5 xl:col-span-6">
+                                            <div className="flex flex-col justify-between gap-2.5 rounded-[20px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] px-4 py-3.5 xl:col-span-6">
                                                 <div>
                                                     <div className="flex items-center justify-between">
-                                                        <h2 className="font-heading text-lg font-bold">
+                                                        <h2 className="font-heading text-base font-bold">
                                                             Stack Breakdown
                                                         </h2>
                                                         <button
@@ -2020,21 +2022,21 @@ export default function AdminStudioClient({
                                                         </button>
                                                     </div>
 
-                                                    <div className="mt-4 flex flex-col gap-3.5">
+                                                    <div className="mt-2.5 flex flex-col gap-2.5">
                                                         {skillBreakdown.map((item) => (
-                                                            <div key={item.cat} className="flex flex-col gap-1.5">
-                                                                <div className="flex items-center justify-between text-sm">
+                                                            <div key={item.cat} className="flex flex-col gap-1">
+                                                                <div className="flex items-center justify-between text-[13px]">
                                                                     <span className="font-medium text-[var(--text-primary)]">
                                                                         {item.cat}{" "}
                                                                         <span className="text-[var(--text-muted)]">
                                                                             ({item.count})
                                                                         </span>
                                                                     </span>
-                                                                    <span className="font-mono-code text-xs font-bold tabular-nums text-accent">
+                                                                    <span className="font-mono-code text-[11px] font-bold tabular-nums text-accent">
                                                                         Avg {item.avg}%
                                                                     </span>
                                                                 </div>
-                                                                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+                                                                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
                                                                     <div
                                                                         className="h-full rounded-full transition-all duration-500"
                                                                         style={{
@@ -2048,11 +2050,11 @@ export default function AdminStudioClient({
                                                     </div>
                                                 </div>
 
-                                                <div className="grid grid-cols-2 gap-2.5 pt-2 sm:grid-cols-3">
+                                                <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3">
                                                     <button
                                                         type="button"
                                                         onClick={() => setTab("projects")}
-                                                        className="rounded-xl border border-[var(--border-hover)] bg-[var(--surface-recessed)] px-3 py-2.5 text-xs font-semibold hover:border-[var(--accent)] hover:text-accent"
+                                                        className="rounded-xl border border-[var(--border-hover)] bg-[var(--surface-recessed)] px-3 py-2 text-xs font-semibold hover:border-[var(--accent)] hover:text-accent"
                                                     >
                                                         3D Projects
                                                     </button>
@@ -2062,14 +2064,14 @@ export default function AdminStudioClient({
                                                             setTab("about");
                                                             setAboutSubTab("bio");
                                                         }}
-                                                        className="rounded-xl border border-[var(--border-hover)] bg-[var(--surface-recessed)] px-3 py-2.5 text-xs font-semibold hover:border-[var(--accent)] hover:text-accent"
+                                                        className="rounded-xl border border-[var(--border-hover)] bg-[var(--surface-recessed)] px-3 py-2 text-xs font-semibold hover:border-[var(--accent)] hover:text-accent"
                                                     >
                                                         Upload CV
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => setTab("assistant")}
-                                                        className="col-span-2 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-bold text-accent sm:col-span-1"
+                                                        className="col-span-2 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3 py-2 text-xs font-bold text-accent sm:col-span-1"
                                                     >
                                                         Open AI Chat
                                                     </button>
