@@ -600,17 +600,27 @@ export default function AdminStudioClient({
             const body = latestPreview || "A visitor just sent a message in your portfolio chat.";
 
             if (swRegRef.current && "showNotification" in swRegRef.current) {
-                void swRegRef.current
-                    .showNotification(title, {
-                        body,
-                        icon: "/icon-192.png",
-                        badge: "/icon-192.png",
-                        tag: "jir-live-chat",
-                    })
-                    .catch(() => {});
+                const notifOpts: NotificationOptions & {
+                    renotify?: boolean;
+                    vibrate?: number[];
+                } = {
+                    body,
+                    icon: "/icon-192.png",
+                    badge: "/icon-192.png",
+                    tag: "jir-live-chat",
+                    silent: false,
+                    renotify: true,
+                    vibrate: [200, 100, 200],
+                };
+                void swRegRef.current.showNotification(title, notifOpts).catch(() => {});
             } else {
                 try {
-                    new Notification(title, { body, icon: "/icon-192.png", tag: "jir-live-chat" });
+                    new Notification(title, {
+                        body,
+                        icon: "/icon-192.png",
+                        tag: "jir-live-chat",
+                        silent: false,
+                    });
                 } catch {
                     // ignore
                 }
@@ -3323,10 +3333,32 @@ export default function AdminStudioClient({
 
                                 {/* ===================================== LIVE VISITOR CHAT INBOX */}
                                 {tab === "livechat" && (
-                                    <AdminLiveChatTab
-                                        onUnreadChange={handleChatUnread}
-                                        notify={notify}
-                                    />
+                                    <div key="tab-livechat-wrap" className="flex h-full min-h-0 flex-col gap-3">
+                                        {notifPerm === "default" && (
+                                            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-4 py-2.5 text-xs">
+                                                <span className="text-[var(--text-primary)]">
+                                                    <strong>Sound &amp; Push Alerts:</strong> Tap once to get sound + notification when visitors message you.
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void handleEnableNotifications()}
+                                                    className="rounded-full px-3.5 py-1 text-[11px] font-bold"
+                                                    style={{
+                                                        backgroundColor: "var(--accent)",
+                                                        color: "var(--accent-fg)",
+                                                    }}
+                                                >
+                                                    Enable Alerts
+                                                </button>
+                                            </div>
+                                        )}
+                                        <div className="min-h-0 flex-1">
+                                            <AdminLiveChatTab
+                                                onUnreadChange={handleChatUnread}
+                                                notify={notify}
+                                            />
+                                        </div>
+                                    </div>
                                 )}
 
                                 {/* ===================================== AI ASSISTANT FULL MESSENGER */}

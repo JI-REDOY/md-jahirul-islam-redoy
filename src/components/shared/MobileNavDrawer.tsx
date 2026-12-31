@@ -241,19 +241,22 @@ const MobileNavDrawer = ({
                         </div>
 
                         <nav aria-label="Mobile menu sections" className="flex flex-col gap-1.5">
-                            {ITEMS.filter((item) => {
-                                if (item.sectionId === "contact") {
-                                    return siteConfig.sections?.liveChat !== false;
-                                }
-                                return !item.toggleKey || (siteConfig.sections ? siteConfig.sections[item.toggleKey] : true);
-                            }).map((item) => {
+                            {ITEMS.filter(
+                                (item) =>
+                                    item.sectionId === "contact" ||
+                                    !item.toggleKey ||
+                                    (siteConfig.sections ? siteConfig.sections[item.toggleKey] : true)
+                            ).map((item) => {
                                 const isActive = activeSection === item.sectionId;
+                                const isLiveChatOpen = siteConfig.sections?.liveChat !== false;
                                 const dynamicHint =
                                     item.sectionId === "projects"
                                         ? `${projects.length}+ shipped full-stack apps`
                                         : item.sectionId === "skills"
                                           ? `3D globe & ${skills.length}+ technologies`
-                                          : item.hint;
+                                          : item.sectionId === "contact" && !isLiveChatOpen
+                                            ? "Closed right now · leave a message"
+                                            : item.hint;
                                 if (item.sectionId === "contact") {
                                     return (
                                         <button
@@ -281,12 +284,15 @@ const MobileNavDrawer = ({
                                                     <p className="font-heading text-[14px] font-bold uppercase leading-tight tracking-[0.06em] text-[var(--text-primary)]">
                                                         {item.label}
                                                     </p>
-                                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 font-mono-code text-[8px] font-bold uppercase tracking-[0.1em]" style={{ color: emerald }}>
-                                                        <span className="relative flex h-1.5 w-1.5">
-                                                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75" style={{ backgroundColor: emerald }} />
-                                                            <span className="relative inline-flex h-1.5 w-1.5 rounded-full" style={{ backgroundColor: emerald }} />
-                                                        </span>
-                                                        Active
+                                                    <span
+                                                        className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-mono-code text-[8px] font-bold uppercase tracking-[0.1em] ${
+                                                            isLiveChatOpen
+                                                                ? "bg-emerald-500/15"
+                                                                : "bg-[var(--text-primary)]/10 text-[var(--text-muted)]"
+                                                        }`}
+                                                        style={isLiveChatOpen ? { color: emerald } : undefined}
+                                                    >
+                                                        {isLiveChatOpen ? "Open" : "Closed"}
                                                     </span>
                                                 </div>
                                                 <p className="mt-0.5 truncate text-[10.5px] text-[var(--text-secondary)]">

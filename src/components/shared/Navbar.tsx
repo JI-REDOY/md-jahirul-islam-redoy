@@ -488,43 +488,67 @@ const Navbar = () => {
                                 <ModeToggle variant="hud" />
                             </div>
 
-                            {showLiveChat && (
-                                <button
-                                    type="button"
-                                    onClick={(e) => dispatchOpenLiveChat(e.currentTarget)}
-                                    data-cursor-tag="CHAT ↗"
-                                    aria-label="Open live chat with Redoy"
-                                    title="Open now · Click to chat live with Redoy"
-                                    className="live-chat-jelly-btn relative hidden h-9 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-3.5 font-heading text-[11px] font-bold uppercase tracking-[0.09em] transition-transform duration-150 hover:scale-[1.05] active:scale-[0.96] lg:inline-flex xl:px-4"
-                                    style={{
-                                        backgroundColor: "var(--accent)",
-                                        color: "var(--accent-fg)",
-                                        boxShadow:
-                                            "0 8px 20px -10px color-mix(in srgb, var(--accent) 65%, transparent)",
-                                    }}
+                            <button
+                                type="button"
+                                onClick={(e) => dispatchOpenLiveChat(e.currentTarget)}
+                                data-cursor-tag="CHAT ↗"
+                                aria-label={
+                                    showLiveChat
+                                        ? "Open live chat with Redoy — open now"
+                                        : "Leave a message for Redoy — currently closed"
+                                }
+                                title={
+                                    showLiveChat
+                                        ? "Open now · Click to chat live with Redoy"
+                                        : "Currently closed · You can still leave a message"
+                                }
+                                className={`relative hidden h-9 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-3.5 font-heading text-[11px] font-bold uppercase tracking-[0.09em] transition-transform duration-150 hover:scale-[1.05] active:scale-[0.96] lg:inline-flex xl:px-4 ${
+                                    showLiveChat
+                                        ? "live-chat-jelly-btn"
+                                        : "border border-[var(--border-hover)] bg-[var(--bg-card-solid)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+                                }`}
+                                style={
+                                    showLiveChat
+                                        ? {
+                                              backgroundColor: "var(--accent)",
+                                              color: "var(--accent-fg)",
+                                              boxShadow:
+                                                  "0 8px 20px -10px color-mix(in srgb, var(--accent) 65%, transparent)",
+                                          }
+                                        : undefined
+                                }
+                            >
+                                {showLiveChat && (
+                                    <>
+                                        {/* Subtle live progress shimmer sweep along pill */}
+                                        <span
+                                            aria-hidden="true"
+                                            className="live-chat-sweep-bar pointer-events-none absolute inset-y-0 left-0 w-1/2"
+                                            style={{
+                                                background:
+                                                    "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)",
+                                            }}
+                                        />
+                                        {/* Bottom hairline live progress track */}
+                                        <span
+                                            aria-hidden="true"
+                                            className="pointer-events-none absolute inset-x-3 bottom-[2px] h-[1.5px] overflow-hidden rounded-full bg-black/15"
+                                        >
+                                            <span className="live-chat-sweep-bar block h-full w-1/2 rounded-full bg-white/75" />
+                                        </span>
+                                    </>
+                                )}
+                                <span className="relative z-10">Live Chat</span>
+                                <span
+                                    className={`relative z-10 rounded-full px-1.5 py-[1px] font-mono-code text-[8px] font-bold tracking-[0.1em] ${
+                                        showLiveChat
+                                            ? "bg-black/20"
+                                            : "bg-[var(--text-primary)]/10 text-[var(--text-muted)]"
+                                    }`}
                                 >
-                                    {/* Subtle live progress shimmer sweep along pill */}
-                                    <span
-                                        aria-hidden="true"
-                                        className="live-chat-sweep-bar pointer-events-none absolute inset-y-0 left-0 w-1/2"
-                                        style={{
-                                            background:
-                                                "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)",
-                                        }}
-                                    />
-                                    {/* Bottom hairline live progress track */}
-                                    <span
-                                        aria-hidden="true"
-                                        className="pointer-events-none absolute inset-x-3 bottom-[2px] h-[1.5px] overflow-hidden rounded-full bg-black/15"
-                                    >
-                                        <span className="live-chat-sweep-bar block h-full w-1/2 rounded-full bg-white/75" />
-                                    </span>
-                                    <span className="relative z-10">Live Chat</span>
-                                    <span className="relative z-10 rounded-full bg-black/20 px-1.5 py-[1px] font-mono-code text-[8px] font-bold tracking-[0.1em]">
-                                        OPEN
-                                    </span>
-                                </button>
-                            )}
+                                    {showLiveChat ? "OPEN" : "CLOSED"}
+                                </span>
+                            </button>
 
                             {/* Mobile Controls */}
                             <div className="flex items-center gap-2 lg:hidden">

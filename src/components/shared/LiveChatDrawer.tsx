@@ -328,7 +328,7 @@ export default function LiveChatDrawer() {
         setError(null);
     };
 
-    if (!hydrated || !liveChatEnabled) return null;
+    if (!hydrated) return null;
 
     return (
         <div
@@ -368,30 +368,26 @@ export default function LiveChatDrawer() {
                 <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-color)] px-5 py-3.5">
                     <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                            <span className="relative flex h-2 w-2 shrink-0">
-                                <span
-                                    className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-70"
-                                    style={{ backgroundColor: emerald }}
-                                />
-                                <span
-                                    className="relative inline-flex h-2 w-2 rounded-full"
-                                    style={{ backgroundColor: emerald }}
-                                />
-                            </span>
                             <h2 className="font-heading text-[15px] font-bold uppercase tracking-[0.08em] text-[var(--text-primary)]">
                                 Live Chat &middot; Redoy
                             </h2>
                             <span
-                                className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono-code text-[8.5px] font-bold uppercase tracking-[0.1em]"
-                                style={{ color: emerald }}
+                                className={`rounded-full px-2 py-0.5 font-mono-code text-[8.5px] font-bold uppercase tracking-[0.1em] ${
+                                    liveChatEnabled
+                                        ? "bg-emerald-500/15"
+                                        : "bg-amber-500/15 text-amber-400"
+                                }`}
+                                style={liveChatEnabled ? { color: emerald } : undefined}
                             >
-                                Active
+                                {liveChatEnabled ? "Open" : "Closed"}
                             </span>
                         </div>
                         <p className="mt-0.5 truncate font-mono-code text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
                             {session
                                 ? `${session.name} · ${session.email}`
-                                : "Real-time · straight to my admin & Telegram"}
+                                : liveChatEnabled
+                                  ? "Real-time · straight to my admin & Telegram"
+                                  : "Offline now · leave a message, I'll reply soon"}
                         </p>
                     </div>
 
@@ -439,8 +435,9 @@ export default function LiveChatDrawer() {
                                     Hey! Got a role, project, or quick question?
                                 </p>
                                 <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
-                                    Drop your email and start chatting — messages appear live in my
-                                    studio inbox and ping my Telegram instantly.
+                                    {liveChatEnabled
+                                        ? "Drop your email and start chatting — messages appear live in my studio inbox and ping my Telegram instantly."
+                                        : "I'm currently closed for live chat, but you can still leave your email & message — I'll get it on Telegram and reply soon."}
                                 </p>
                             </div>
 

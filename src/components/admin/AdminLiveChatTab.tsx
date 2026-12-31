@@ -288,7 +288,7 @@ export default function AdminLiveChatTab({
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder="Search name, email, message..."
-                        className="h-9 w-full rounded-xl border border-[var(--border-hover)] bg-[var(--bg-primary)] px-3 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                        className="h-9 w-full rounded-xl border border-[var(--border-hover)] bg-[var(--bg-primary)] px-3 text-[16px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] sm:text-xs"
                     />
                 </div>
 
@@ -521,7 +521,7 @@ export default function AdminLiveChatTab({
                                     }
                                 }}
                                 placeholder={`Reply to ${activeThread.name}...`}
-                                className="max-h-32 flex-1 resize-none rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-primary)] px-3.5 py-2.5 text-[13px] leading-snug text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                                className="max-h-32 flex-1 resize-none rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-primary)] px-3.5 py-2.5 text-[16px] leading-snug text-[var(--text-primary)] outline-none focus:border-[var(--accent)] sm:text-[13px]"
                             />
                             <button
                                 type="submit"
