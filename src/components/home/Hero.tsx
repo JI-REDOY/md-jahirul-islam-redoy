@@ -265,10 +265,10 @@ const Hero = async () => {
                         </svg>
                     </Link>
 
-                    {aboutData.resumeUrl && (
+                    {(aboutData.cvUrl || aboutData.resumeUrl) && (
                         <a
-                            href={aboutData.resumeUrl}
-                            download="Jahirul_Islam_Redoy_Resume.pdf"
+                            href="/api/document/cv"
+                            download="Jahirul_Islam_Redoy_CV.pdf"
                             className="btn-atelier-outline inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-3 text-xs font-semibold uppercase tracking-[0.12em]"
                         >
                             <svg

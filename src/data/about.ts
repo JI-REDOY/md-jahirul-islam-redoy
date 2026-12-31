@@ -67,5 +67,6 @@ export const aboutData: AboutData = {
         },
     ],
     resumeUrl: "/Jahirul_Islam_Redoy_Resume.pdf",
+    cvUrl: "/Jahirul_Islam_Redoy_Resume.pdf",
     email: "aridoy102536@gmail.com",
 };

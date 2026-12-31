@@ -34,6 +34,7 @@ export interface SiteConfig {
         phoneHref: string;
         whatsappNumber: string;
         resumeUrl: string;
+        cvUrl?: string;
         portraitDark: string;
         portraitLight: string;
         idCardPortrait?: string;
@@ -118,6 +119,7 @@ export const siteConfig: SiteConfig = {
         phoneHref: "tel:+8801535798573",
         whatsappNumber: "8801535798573",
         resumeUrl: "/Jahirul_Islam_Redoy_Resume.pdf",
+        cvUrl: "/Jahirul_Islam_Redoy_Resume.pdf",
         portraitDark: "/hero-studio-dark.png",
         portraitLight: "/hero-studio-light.png",
         idCardPortrait: "/about-redoy-dualtone-v4.png",

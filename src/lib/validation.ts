@@ -121,6 +121,7 @@ export const aboutSchema = z.object({
         })
     ),
     resumeUrl: safeUrl.nullable(),
+    cvUrl: safeUrl.nullable().optional(),
     email: z.string().trim().email().max(120),
 });
 
@@ -151,6 +152,7 @@ export const siteConfigSchema = z.object({
         phoneHref: safeUrl,
         whatsappNumber: z.string().trim().min(4).max(24),
         resumeUrl: safeUrl,
+        cvUrl: safeUrl.optional(),
         portraitDark: safeUrl,
         portraitLight: safeUrl,
         idCardPortrait: safeUrl.optional(),

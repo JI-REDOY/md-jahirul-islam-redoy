@@ -3037,25 +3037,89 @@ export default function AdminStudioClient({
                                                             {aboutAiBusy ? "Rewriting..." : "AI Rewrite"}
                                                         </button>
                                                     </form>
-                                                    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--border-hover)] bg-[var(--surface-recessed)] p-4">
-                                                        <div className="min-w-0 flex-1">
-                                                            <p className="text-xs font-semibold text-[var(--text-muted)]">Current resume PDF</p>
-                                                            <p className="truncate font-mono-code text-sm text-accent">{aboutData.resumeUrl || "None"}</p>
+                                                    {/* Separate Resume PDF & CV PDF Upload Cards */}
+                                                    <div className="grid gap-3 lg:grid-cols-2">
+                                                        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--border-hover)] bg-[var(--surface-recessed)] p-4">
+                                                            <div className="min-w-0 flex-1">
+                                                                <p className="text-xs font-bold uppercase tracking-[0.06em] text-[var(--text-primary)]">
+                                                                    Resume PDF
+                                                                </p>
+                                                                <p className="text-[11px] text-[var(--text-muted)]">
+                                                                    About Me &amp; Mobile Menu &ldquo;Resume ↗&rdquo; button
+                                                                </p>
+                                                                <p className="mt-1 truncate font-mono-code text-xs text-accent">
+                                                                    {aboutData.resumeUrl || "None"}
+                                                                </p>
+                                                            </div>
+                                                            <div className="flex shrink-0 items-center gap-2">
+                                                                {aboutData.resumeUrl && (
+                                                                    <a
+                                                                        href={aboutData.resumeUrl}
+                                                                        target="_blank"
+                                                                        rel="noreferrer"
+                                                                        className="rounded-full border border-[var(--border-hover)] px-3 py-2 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-accent"
+                                                                    >
+                                                                        View ↗
+                                                                    </a>
+                                                                )}
+                                                                <label className="cursor-pointer rounded-full border border-[var(--accent)] px-3.5 py-2 text-xs font-bold text-accent hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]">
+                                                                    {uploadingSlot === "rawresume" ? "Uploading..." : "Upload Resume"}
+                                                                    <input
+                                                                        type="file"
+                                                                        accept="application/pdf"
+                                                                        className="hidden"
+                                                                        onChange={(e) =>
+                                                                            uploadAsset(e.target.files?.[0], "resume", "raw", (url) => {
+                                                                                setAboutData({ ...aboutData, resumeUrl: url });
+                                                                                setSiteConfig({ ...siteConfig, profile: { ...siteConfig.profile, resumeUrl: url } });
+                                                                                notify("Resume PDF uploaded! Click Save About to publish.");
+                                                                            })
+                                                                        }
+                                                                    />
+                                                                </label>
+                                                            </div>
                                                         </div>
-                                                        <label className="cursor-pointer rounded-full border border-[var(--accent)] px-4 py-2 text-xs font-bold text-accent hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]">
-                                                            {uploadingSlot === "rawcv" ? "Uploading..." : "Upload new CV PDF"}
-                                                            <input
-                                                                type="file"
-                                                                accept="application/pdf"
-                                                                className="hidden"
-                                                                onChange={(e) =>
-                                                                    uploadAsset(e.target.files?.[0], "cv", "raw", (url) => {
-                                                                        setAboutData({ ...aboutData, resumeUrl: url });
-                                                                        setSiteConfig({ ...siteConfig, profile: { ...siteConfig.profile, resumeUrl: url } });
-                                                                    })
-                                                                }
-                                                            />
-                                                        </label>
+
+                                                        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--border-hover)] bg-[var(--surface-recessed)] p-4">
+                                                            <div className="min-w-0 flex-1">
+                                                                <p className="text-xs font-bold uppercase tracking-[0.06em] text-[var(--text-primary)]">
+                                                                    CV PDF
+                                                                </p>
+                                                                <p className="text-[11px] text-[var(--text-muted)]">
+                                                                    Hero &ldquo;Download CV&rdquo; button (separate file)
+                                                                </p>
+                                                                <p className="mt-1 truncate font-mono-code text-xs text-accent">
+                                                                    {aboutData.cvUrl || aboutData.resumeUrl || "None"}
+                                                                </p>
+                                                            </div>
+                                                            <div className="flex shrink-0 items-center gap-2">
+                                                                {(aboutData.cvUrl || aboutData.resumeUrl) && (
+                                                                    <a
+                                                                        href={aboutData.cvUrl || aboutData.resumeUrl || "#"}
+                                                                        target="_blank"
+                                                                        rel="noreferrer"
+                                                                        className="rounded-full border border-[var(--border-hover)] px-3 py-2 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-accent"
+                                                                    >
+                                                                        View ↗
+                                                                    </a>
+                                                                )}
+                                                                <label className="cursor-pointer rounded-full border border-[var(--accent)] px-3.5 py-2 text-xs font-bold text-accent hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]">
+                                                                    {uploadingSlot === "rawcv" ? "Uploading..." : "Upload CV"}
+                                                                    <input
+                                                                        type="file"
+                                                                        accept="application/pdf"
+                                                                        className="hidden"
+                                                                        onChange={(e) =>
+                                                                            uploadAsset(e.target.files?.[0], "cv", "raw", (url) => {
+                                                                                setAboutData({ ...aboutData, cvUrl: url });
+                                                                                setSiteConfig({ ...siteConfig, profile: { ...siteConfig.profile, cvUrl: url } });
+                                                                                notify("CV PDF uploaded! Click Save About to publish.");
+                                                                            })
+                                                                        }
+                                                                    />
+                                                                </label>
+                                                            </div>
+                                                        </div>
                                                     </div>
 
                                                     <div className="grid gap-4 lg:grid-cols-2">

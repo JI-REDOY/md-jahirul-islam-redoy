@@ -34,5 +34,6 @@ export interface AboutData {
     education: EducationItem[];
     experience: ExperienceItem[];
     resumeUrl: string | null;
+    cvUrl?: string | null;
     email: string;
 }

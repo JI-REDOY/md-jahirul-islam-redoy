@@ -296,7 +296,7 @@ const About = () => {
                     <div className="flex flex-wrap items-center gap-2">
                         {aboutData.resumeUrl && (
                             <a
-                                href={aboutData.resumeUrl}
+                                href="/api/document/resume"
                                 download="Jahirul_Islam_Redoy_Resume.pdf"
                                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 font-mono-code text-[11px] font-bold uppercase tracking-[0.12em] transition-opacity hover:opacity-90"
                                 style={{
@@ -783,7 +783,7 @@ const About = () => {
                                     key={ch.id}
                                     onMouseEnter={() => setActiveContact(ch.platform)}
                                     onFocus={() => setActiveContact(ch.platform)}
-                                    className="dispatch-rail-cell group relative flex items-center justify-between gap-2 border-b border-[var(--border-hover)]/80 py-3.5 pr-2 transition-[background-color,box-shadow] duration-200 sm:px-3.5 lg:flex-col lg:items-start lg:justify-between lg:gap-1.5 lg:border-b-0 lg:border-r lg:py-4 lg:first:pl-2.5 lg:last:border-r-0 lg:last:pr-2.5"
+                                    className="dispatch-rail-cell group relative flex items-center justify-between gap-3.5 border-b border-[var(--border-hover)]/80 px-4 py-4 transition-[background-color,box-shadow] duration-200 last:border-b-0 sm:px-4 lg:flex-col lg:items-start lg:justify-between lg:gap-1.5 lg:border-b-0 lg:border-r lg:px-3.5 lg:py-4 lg:first:pl-3 lg:last:border-r-0 lg:last:pr-3"
                                     style={{
                                         backgroundColor: isActive
                                             ? ch.platform === "whatsapp"

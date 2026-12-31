@@ -73,6 +73,9 @@ export default function LiveChatDrawer() {
     // Active reply field
     const [draft, setDraft] = useState("");
     const [sending, setSending] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const [confirmDelete, setConfirmDelete] = useState(false);
+    const [notice, setNotice] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     const lastCursorRef = useRef<string>("");
@@ -238,6 +241,7 @@ export default function LiveChatDrawer() {
     const handleStartChat = async (e: React.FormEvent) => {
         e.preventDefault();
         setError(null);
+        setNotice(null);
         setSending(true);
         try {
             const res = await fetch("/api/chat/session", {
@@ -288,6 +292,7 @@ export default function LiveChatDrawer() {
         const text = draft.trim();
         if (!text || sending) return;
         setError(null);
+        setNotice(null);
         setSending(true);
         try {
             const res = await fetch("/api/chat/messages", {
@@ -325,7 +330,40 @@ export default function LiveChatDrawer() {
         setMessages([]);
         lastCursorRef.current = "";
         setDraft("");
+        setConfirmDelete(false);
         setError(null);
+        setNotice(null);
+    };
+
+    const handleDeleteChat = async () => {
+        if (!session || deleting) return;
+        setDeleting(true);
+        setError(null);
+        try {
+            const res = await fetch(
+                `/api/chat/messages?threadId=${encodeURIComponent(session.threadId)}`,
+                {
+                    method: "DELETE",
+                    headers: { "x-chat-token": session.token },
+                }
+            );
+            if (!res.ok && res.status !== 404) {
+                const data = (await res.json().catch(() => ({}))) as { error?: string };
+                setError(data.error || "Could not delete chat. Please try again.");
+                return;
+            }
+            persistSession(null);
+            setSession(null);
+            setMessages([]);
+            lastCursorRef.current = "";
+            setDraft("");
+            setConfirmDelete(false);
+            setNotice("Chat permanently deleted.");
+        } catch {
+            setError("Network error — could not delete chat.");
+        } finally {
+            setDeleting(false);
+        }
     };
 
     if (!hydrated) return null;
@@ -392,14 +430,43 @@ export default function LiveChatDrawer() {
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5">
-                        {session && (
-                            <button
-                                type="button"
-                                onClick={handleResetChat}
-                                className="rounded-full border border-[var(--border-hover)] px-2.5 py-1 font-mono-code text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-accent"
-                            >
-                                New
-                            </button>
+                        {session && !confirmDelete && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => setConfirmDelete(true)}
+                                    aria-label="Delete this chat permanently"
+                                    className="rounded-full border border-rose-500/35 px-2.5 py-1 font-mono-code text-[9.5px] font-semibold uppercase tracking-[0.1em] text-rose-400 transition-colors hover:bg-rose-500/10"
+                                >
+                                    Delete
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleResetChat}
+                                    className="rounded-full border border-[var(--border-hover)] px-2.5 py-1 font-mono-code text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-accent"
+                                >
+                                    New
+                                </button>
+                            </>
+                        )}
+                        {session && confirmDelete && (
+                            <>
+                                <button
+                                    type="button"
+                                    disabled={deleting}
+                                    onClick={() => void handleDeleteChat()}
+                                    className="rounded-full bg-rose-500 px-2.5 py-1 font-mono-code text-[9.5px] font-bold uppercase tracking-[0.1em] text-white disabled:opacity-55"
+                                >
+                                    {deleting ? "..." : "Confirm"}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setConfirmDelete(false)}
+                                    className="rounded-full border border-[var(--border-hover)] px-2 py-1 font-mono-code text-[9.5px] text-[var(--text-secondary)]"
+                                >
+                                    Cancel
+                                </button>
+                            </>
                         )}
                         <button
                             type="button"
@@ -486,6 +553,12 @@ export default function LiveChatDrawer() {
                                     className="resize-none rounded-xl border border-[var(--border-hover)] bg-[var(--bg-primary)] px-3.5 py-2.5 text-[16px] leading-relaxed text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent)] sm:text-[13px]"
                                 />
                             </label>
+
+                            {notice && (
+                                <p className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-400">
+                                    {notice}
+                                </p>
+                            )}
 
                             {error && (
                                 <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-400">

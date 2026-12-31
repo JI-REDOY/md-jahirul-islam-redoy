@@ -151,3 +151,37 @@ export async function POST(req: NextRequest) {
         message: toMessageDTO({ ...msgDoc, _id: insertRes.insertedId }),
     });
 }
+
+export async function DELETE(req: NextRequest) {
+    if (!isDbConfigured()) {
+        return NextResponse.json(
+            { error: "Live chat database is temporarily unavailable." },
+            { status: 503 }
+        );
+    }
+
+    const threadId = req.nextUrl.searchParams.get("threadId")?.trim() || "";
+    const rawToken = req.headers.get("x-chat-token")?.trim() || "";
+    if (!threadId || !rawToken) {
+        return NextResponse.json({ error: "Missing chat credentials." }, { status: 401 });
+    }
+
+    await ensureChatIndexes();
+    const db = await getDb();
+    const thread = await db.collection(COLLECTIONS.chatThreads).findOne({ threadId });
+    if (!thread) {
+        return NextResponse.json({ ok: true, deleted: false });
+    }
+
+    const storedHash = typeof thread.visitorTokenHash === "string" ? thread.visitorTokenHash : "";
+    if (!verifyVisitorToken(rawToken, storedHash)) {
+        return NextResponse.json({ error: "Unauthorized chat session." }, { status: 401 });
+    }
+
+    await Promise.all([
+        db.collection(COLLECTIONS.chatMessages).deleteMany({ threadId }),
+        db.collection(COLLECTIONS.chatThreads).deleteOne({ threadId }),
+    ]);
+
+    return NextResponse.json({ ok: true, deleted: true });
+}

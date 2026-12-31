@@ -445,7 +445,7 @@ const MobileNavDrawer = ({
                     <div className="grid grid-cols-2 gap-2.5">
                         {aboutData.resumeUrl && (
                             <a
-                                href={aboutData.resumeUrl}
+                                href="/api/document/resume"
                                 download="Jahirul_Islam_Redoy_Resume.pdf"
                                 onClick={onClose}
                                 className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[var(--border-hover)] bg-[var(--bg-card-solid)] px-3 font-mono-code text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-accent active:scale-[0.98]"
