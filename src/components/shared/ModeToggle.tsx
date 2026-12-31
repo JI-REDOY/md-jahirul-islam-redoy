@@ -3,9 +3,14 @@
 import React from "react";
 import { useTheme } from "@/context/ThemeContext";
 
-const ModeToggle = () => {
+const ModeToggle = ({ variant = "default" }: { variant?: "default" | "hud" }) => {
     const { mode, toggleMode } = useTheme();
     const isDark = mode === "dark";
+
+    const shapeClasses =
+        variant === "hud"
+            ? "h-7 w-7 rounded-full bg-[var(--text-primary)]/[0.06] border-[var(--border-color)]"
+            : "h-9 w-9 rounded-full bg-[var(--bg-card)] border-[var(--border-color)]";
 
     return (
         <button
@@ -13,7 +18,7 @@ const ModeToggle = () => {
             onClick={toggleMode}
             aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
             title={`Switch to ${isDark ? "light" : "dark"} mode`}
-            className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-accent"
+            className={`relative flex shrink-0 items-center justify-center border text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-accent ${shapeClasses}`}
         >
 
             {/* Moon Icon */}

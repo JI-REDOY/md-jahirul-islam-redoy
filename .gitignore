@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local agent skills & SEO audit drafts
+/.agents/
+/skills-lock.json
+/FULL-AUDIT-REPORT.md
+/ACTION-PLAN.md

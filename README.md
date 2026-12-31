@@ -1,39 +1,29 @@
-# MD JAHIRUL ISLAM REDOY — Portfolio 🚀
+# MD Jahirul Islam Redoy — 3D Interactive Portfolio
 
-A modern, responsive, and fully functional personal portfolio website showcasing my skills, projects, and professional journey. Built with **Next.js (App Router)**, **TypeScript**, and **Tailwind CSS**, featuring a sleek custom design.
+Official full-stack developer portfolio of **MD Jahirul Islam Redoy (JI Redoy)**, engineered with **Next.js 16 (App Router + Turbopack)**, **React 19**, **TypeScript**, and **Tailwind CSS v4**.
 
-## 🔗 Live Demo
-[**View Live Portfolio**](https://md-jahirul-islam-redoy.vercel.app/)
+## Live Demo
+[**md-jahirul-islam-redoy.vercel.app**](https://md-jahirul-islam-redoy.vercel.app/)
 
-## ✨ Key Features
+## Key Highlights
+- **Real-Time 3D Background Engine:** Zero-dependency 60fps 3D projection canvas with rotating wireframe icosahedron, orbital ring, and mouse-reactive neural constellation synced live to the active theme palette.
+- **Interactive 3D Tech Stack Globe:** Draggable Fibonacci 3D sphere of 14 technologies synced with a filterable 3D skill matrix and proficiency meters.
+- **3D Tilt Glassmorphism & Spotlight Glare:** Mouse-tracked 3D perspective cards across Projects, Skills, About, and Contact sections.
+- **Theme-Aware Dual Hero Portrait:** Transparent-background dark and light editorial portraits with zero-flash CSS crossfade across 7 curated dual-tone themes (Obsidian Dark & Porcelain Light).
+- **SEO & Knowledge Graph Ready:** Unified `WebSite`, `ProfilePage`, `Person`, `BreadcrumbList`, and `ItemList` JSON-LD schemas, PWA Manifest, high-res PNG favicons, and full crawlable credentials.
 
-- **Fully Responsive:** Optimized for mobile, tablet, and desktop screens.
-- **Multi-Theme Support:** Beautiful Dark/Light mode toggle with custom neon accents and localStorage persistence.
-- **Dynamic Projects Section:** Auto-scrolling project showcase with detailed modals (Challenges & Future Plans).
-- **Interactive UI:** Custom cursor, engaging hover effects, and smooth section transitions.
-- **Detailed Resume/Info:** Interactive "View Details" modal for Education and Experience, along with a downloadable resume.
-- **Contact Form Integration:** Direct links to Email, Phone, GitHub, LinkedIn, Facebook, and WhatsApp.
+## Featured Projects
+1. **NihongoBD** — Bangla-medium JLPT N5 & N4 Japanese learning platform *(Next.js 16, TypeScript, BetterAuth, MongoDB Atlas, PWA)*
+2. **বাজার দর (Bazar Dor)** — Bangladeshi daily essentials market price tracker *(Next.js 16, TypeScript, MongoDB)*
+3. **CareerConnect AI** — LinkedIn-inspired job platform & network *(React, Node.js, Express, MongoDB, Firebase)*
+4. **Bangla News 24** — Full-stack dynamic Bangla news portal *(Next.js 16, BetterAuth, MongoDB Atlas)*
+5. **FitLog** — Workout library and personal planner *(Next.js, TypeScript, Context API)*
 
-## 🛠️ Tech Stack
-
-- **Framework:** [Next.js](https://nextjs.org/) (App Router)
-- **Language:** [TypeScript](https://www.typescriptlang.org/)
-- **Styling:** [Tailwind CSS](https://tailwindcss.com/)
-- **Icons:** Custom SVGs & [Simple Icons](https://simpleicons.org/)
-- **Deployment:** [Vercel](https://vercel.com/)
-
-## 🚀 Featured Projects
-
-1. **NihongoBD** - A comprehensive Japanese learning platform for Bangla speakers. *(Next.js, MongoDB, PWA)*
-2. **বাজার দর (Bazar Dor)** - Real-time price tracking for daily essentials in Bangladesh. *(Next.js, TypeScript)*
-3. **CareerConnect AI** - A LinkedIn-inspired job platform and professional network. *(MERN Stack)*
-4. **Bangla News 24** - A full-stack Bangla news portal with dynamic homepage. *(Next.js, BetterAuth)*
-5. **FitLog** - A dark-themed workout tracker with a dynamic planner and search. *(Next.js, Context API)*
-
-## 💻 Getting Started Locally
-
-To run this project on your local machine, follow these steps:
-
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/JI-REDOY/md-jahirul-islam-redoy.git
+## Getting Started Locally
+```bash
+git clone https://github.com/JI-REDOY/md-jahirul-islam-redoy.git
+cd md-jahirul-islam-redoy
+npm install
+npm run dev
+```
+Open [http://localhost:3000](http://localhost:3000) in your browser.

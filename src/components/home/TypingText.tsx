@@ -12,36 +12,35 @@ type TypingTextProps = {
 
 const TypingText = ({
     words,
-    typeSpeed = 80,
-    deleteSpeed = 40,
-    pauseTime = 1500,
+    typeSpeed = 75,
+    deleteSpeed = 38,
+    pauseTime = 1600,
     className = "",
 }: TypingTextProps) => {
     const [wordIndex, setWordIndex] = useState(0);
-    const [text, setText] = useState("");
+    const [text, setText] = useState(words[0] ?? "");
     const [isDeleting, setIsDeleting] = useState(false);
 
     useEffect(() => {
-        const currentWord = words[wordIndex];
+        const currentWord = words[wordIndex] ?? "";
+        let pauseTimer: ReturnType<typeof setTimeout> | null = null;
 
         const timeout = setTimeout(
             () => {
                 if (!isDeleting) {
-                    // Typing forward
+                    if (text === currentWord) {
+                        pauseTimer = setTimeout(() => setIsDeleting(true), pauseTime);
+                        return;
+                    }
                     const nextText = currentWord.substring(0, text.length + 1);
                     setText(nextText);
-
                     if (nextText === currentWord) {
-                        // Word complete → wait → start deleting
-                        setTimeout(() => setIsDeleting(true), pauseTime);
+                        pauseTimer = setTimeout(() => setIsDeleting(true), pauseTime);
                     }
                 } else {
-                    // Deleting backward
                     const nextText = currentWord.substring(0, text.length - 1);
                     setText(nextText);
-
                     if (nextText === "") {
-                        // Word deleted → next word
                         setIsDeleting(false);
                         setWordIndex((prev) => (prev + 1) % words.length);
                     }
@@ -50,13 +49,16 @@ const TypingText = ({
             isDeleting ? deleteSpeed : typeSpeed
         );
 
-        return () => clearTimeout(timeout);
+        return () => {
+            clearTimeout(timeout);
+            if (pauseTimer) clearTimeout(pauseTimer);
+        };
     }, [text, isDeleting, wordIndex, words, typeSpeed, deleteSpeed, pauseTime]);
 
     return (
         <span className={className}>
             {text}
-            <span className="inline-block w-[2px] h-[1em] ml-1 translate-y-[2px] bg-[var(--accent)] animate-pulse" />
+            <span className="ml-1 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-[var(--accent)]" />
         </span>
     );
 };

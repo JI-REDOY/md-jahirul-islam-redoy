@@ -4,8 +4,8 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 
 export type Mode = "dark" | "light";
 
-export type DarkColor = "lime" | "orange" | "pink" | "purple";
-export type LightColor = "blue" | "green" | "rose";
+export type DarkColor = "titanium" | "burgundy" | "lime" | "emerald" | "copper";
+export type LightColor = "obsidian" | "burgundy" | "emerald" | "copper";
 export type Color = DarkColor | LightColor;
 
 interface ThemeContextType {
@@ -18,26 +18,50 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | null>(null);
 
-const DEFAULT_DARK_COLOR: DarkColor = "lime";
-const DEFAULT_LIGHT_COLOR: LightColor = "blue";
+const DEFAULT_DARK_COLOR: DarkColor = "titanium";
+const DEFAULT_LIGHT_COLOR: LightColor = "obsidian";
+
+const STORAGE_MODE_KEY = "jiredoy-v4-mode";
+const STORAGE_DARK_KEY = "jiredoy-v4-dark-color";
+const STORAGE_LIGHT_KEY = "jiredoy-v4-light-color";
+
+const VALID_DARK = new Set<string>(["titanium", "burgundy", "lime", "emerald", "copper"]);
+const VALID_LIGHT = new Set<string>(["obsidian", "burgundy", "emerald", "copper"]);
+
+function sanitizeDarkColor(raw: string | null): DarkColor {
+    if (raw && VALID_DARK.has(raw)) return raw as DarkColor;
+    if (raw === "amber") return "copper";
+    if (raw === "violet") return "emerald";
+    return DEFAULT_DARK_COLOR;
+}
+
+function sanitizeLightColor(raw: string | null): LightColor {
+    if (raw && VALID_LIGHT.has(raw)) return raw as LightColor;
+    if (raw === "crimson") return "burgundy";
+    return DEFAULT_LIGHT_COLOR;
+}
 
 export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
     const [mode, setModeState] = useState<Mode>("dark");
-    const [color, setColorState] = useState<Color>("lime");
+    const [color, setColorState] = useState<Color>(DEFAULT_DARK_COLOR);
 
     useEffect(() => {
-        const storedMode = localStorage.getItem("portfolio-mode") as Mode | null;
-        const storedDarkColor = localStorage.getItem("portfolio-dark-color") as DarkColor | null;
-        const storedLightColor = localStorage.getItem("portfolio-light-color") as LightColor | null;
+        const rafId = requestAnimationFrame(() => {
+            const storedMode = localStorage.getItem(STORAGE_MODE_KEY);
+            const initialMode: Mode = storedMode === "light" ? "light" : "dark";
+            const initialColor: Color =
+                initialMode === "dark"
+                    ? sanitizeDarkColor(localStorage.getItem(STORAGE_DARK_KEY))
+                    : sanitizeLightColor(localStorage.getItem(STORAGE_LIGHT_KEY));
 
-        const initialMode = storedMode || "dark";
-        const initialColor = initialMode === "dark"
-            ? (storedDarkColor || DEFAULT_DARK_COLOR)
-            : (storedLightColor || DEFAULT_LIGHT_COLOR);
-
-        setModeState(initialMode);
-        setColorState(initialColor);
-        document.documentElement.setAttribute("data-theme", `${initialMode}-${initialColor}`);
+            setModeState(initialMode);
+            setColorState(initialColor);
+            document.documentElement.setAttribute(
+                "data-theme",
+                `${initialMode}-${initialColor}`
+            );
+        });
+        return () => cancelAnimationFrame(rafId);
     }, []);
 
     const applyTheme = (newMode: Mode, newColor: Color) => {
@@ -45,19 +69,14 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
     };
 
     const setMode = (newMode: Mode) => {
-        let newColor: Color;
-
-        if (newMode === "dark") {
-            const storedDark = localStorage.getItem("portfolio-dark-color") as DarkColor | null;
-            newColor = storedDark || DEFAULT_DARK_COLOR;
-        } else {
-            const storedLight = localStorage.getItem("portfolio-light-color") as LightColor | null;
-            newColor = storedLight || DEFAULT_LIGHT_COLOR;
-        }
+        const newColor: Color =
+            newMode === "dark"
+                ? sanitizeDarkColor(localStorage.getItem(STORAGE_DARK_KEY))
+                : sanitizeLightColor(localStorage.getItem(STORAGE_LIGHT_KEY));
 
         setModeState(newMode);
         setColorState(newColor);
-        localStorage.setItem("portfolio-mode", newMode);
+        localStorage.setItem(STORAGE_MODE_KEY, newMode);
         applyTheme(newMode, newColor);
     };
 
@@ -65,9 +84,9 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
         setColorState(newColor);
 
         if (mode === "dark") {
-            localStorage.setItem("portfolio-dark-color", newColor);
+            localStorage.setItem(STORAGE_DARK_KEY, newColor);
         } else {
-            localStorage.setItem("portfolio-light-color", newColor);
+            localStorage.setItem(STORAGE_LIGHT_KEY, newColor);
         }
 
         applyTheme(mode, newColor);
@@ -78,7 +97,9 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
     };
 
     return (
-        <ThemeContext.Provider value={{ mode, color, setMode, setColor, toggleMode }}>
+        <ThemeContext.Provider
+            value={{ mode, color, setMode, setColor, toggleMode }}
+        >
             {children}
         </ThemeContext.Provider>
     );

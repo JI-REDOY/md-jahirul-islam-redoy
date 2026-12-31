@@ -20,4 +20,10 @@ export const skills: Skill[] = [
     { name: "GitHub", icon: "github", category: "Tools", level: 80, color: "#FFFFFF" },
     { name: "VS Code", icon: "visualstudiocode", category: "Tools", level: 90, color: "#007ACC" },
     { name: "Vercel", icon: "vercel", category: "Tools", level: 80, color: "#FFFFFF" },
+
+    // AI Tools
+    { name: "Gemini", icon: "googlegemini", category: "AI", level: 90, color: "#4E82EE" },
+    { name: "ChatGPT", icon: "openai", category: "AI", level: 88, color: "#10A37F" },
+    { name: "Claude", icon: "anthropic", category: "AI", level: 86, color: "#D97757" },
+    { name: "Copilot", icon: "githubcopilot", category: "AI", level: 84, color: "#FFFFFF" },
 ];

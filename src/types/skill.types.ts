@@ -1,7 +1,8 @@
 export interface Skill {
     name: string;
     icon: string;
-    category: "Frontend" | "Backend" | "Tools";
+    iconPath?: string;
+    category: "Frontend" | "Backend" | "Tools" | "AI";
     level: number;
     color: string;
 }
