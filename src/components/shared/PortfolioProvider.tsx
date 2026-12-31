@@ -64,7 +64,7 @@ export function PortfolioProvider({
             refreshTimerRef.current = setTimeout(() => {
                 refreshTimerRef.current = null;
                 router.refresh();
-            }, 180);
+            }, 80);
         };
 
         const checkRemoteVersion = async (force = false) => {
@@ -95,19 +95,19 @@ export function PortfolioProvider({
             scheduleRefresh();
         });
 
-        // 2. Instant check whenever user switches back to this tab/window
+        // 2. Instant forced check whenever user switches back to this tab/window
         const onVisibleOrFocus = () => {
             if (document.visibilityState === "visible") {
-                void checkRemoteVersion();
+                void checkRemoteVersion(true);
             }
         };
         document.addEventListener("visibilitychange", onVisibleOrFocus);
         window.addEventListener("focus", onVisibleOrFocus);
 
-        // 3. Lightweight cross-device / different-browser check every 12s while visible
+        // 3. Lightweight cross-device / different-browser check every 8s while visible
         const interval = window.setInterval(() => {
             void checkRemoteVersion();
-        }, 12000);
+        }, 8000);
 
         return () => {
             unsub();

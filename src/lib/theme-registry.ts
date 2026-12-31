@@ -23,6 +23,12 @@ export type LightColor =
 
 export type ThemeColor = DarkColor | LightColor;
 
+export interface ThemeDefaults {
+    mode: ThemeMode;
+    darkColor: DarkColor;
+    lightColor: LightColor;
+}
+
 export interface ThemeSwatch<T extends string = string> {
     value: T;
     label: string;
@@ -86,6 +92,12 @@ export const THEME_STORAGE_KEYS = {
     mode: "jiredoy-v4-mode",
     dark: "jiredoy-v4-dark-color",
     light: "jiredoy-v4-light-color",
+} as const;
+
+export const THEME_DEFAULT_KEYS = {
+    mode: "jiredoy-v4-def-mode",
+    dark: "jiredoy-v4-def-dark",
+    light: "jiredoy-v4-def-light",
 } as const;
 
 const DARK_SET = new Set<string>(DARK_COLOR_IDS);

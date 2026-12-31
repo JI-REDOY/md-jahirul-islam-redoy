@@ -9,6 +9,7 @@ import { Skill } from "@/types/skill.types";
 import { Certificate } from "@/types/certificate.types";
 import { ContactLink } from "@/types/contact.types";
 import { iconPaths } from "@/components/shared/SkillIconSVG";
+import ModeToggle from "@/components/shared/ModeToggle";
 import { useTheme } from "@/context/ThemeContext";
 import {
     DARK_THEME_SWATCHES,
@@ -342,7 +343,7 @@ export default function AdminStudioClient({
     slug: string;
     initialAuthenticated: boolean;
 }) {
-    const { mode, color, setColor, toggleMode, previewTheme } = useTheme();
+    const { mode, color, setColor, toggleMode, previewTheme, syncDefaults } = useTheme();
     const isLight = mode === "light";
 
     const [authed, setAuthed] = useState(initialAuthenticated);
@@ -633,9 +634,11 @@ export default function AdminStudioClient({
         }
         setBaseline((b) => ({ ...b, site: JSON.stringify(target) }));
         setSource("db");
-        broadcastPortfolioUpdate();
+        const nextDefaults = sanitizeThemeDefaults(target.themeDefaults);
+        syncDefaults(nextDefaults, true);
+        broadcastPortfolioUpdate({ themeDefaults: nextDefaults });
         return true;
-    }, [notify, siteConfig]);
+    }, [notify, siteConfig, syncDefaults]);
 
     const saveAbout = useCallback(async () => {
         if (!aboutData) return;
@@ -1518,15 +1521,11 @@ export default function AdminStudioClient({
                                     />
                                 </button>
                             ))}
-                            <button
-                                type="button"
-                                onClick={toggleMode}
-                                title={isLight ? "Dark mode" : "Light mode"}
-                                aria-label="Toggle dark and light mode"
-                                className="flex h-6 w-6 items-center justify-center rounded-full text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                            >
-                                {isLight ? "☾" : "☀"}
-                            </button>
+                            <span
+                                aria-hidden="true"
+                                className="mx-1 h-3.5 w-px bg-[var(--border-hover)]"
+                            />
+                            <ModeToggle variant="admin" />
                         </div>
 
                         <Link

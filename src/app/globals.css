@@ -568,8 +568,134 @@ body {
   margin: 0;
   overflow-x: clip;
   position: relative;
-  transition: background-color 320ms ease, color 260ms ease;
-  transition: background-color 0.35s ease, color 0.35s ease;
+  transition: background-color 320ms cubic-bezier(0.23, 1, 0.32, 1), color 260ms ease;
+}
+
+/* ============================================
+   DAY / NIGHT VIEW TRANSITION & FALLBACK FADE
+   ============================================ */
+
+html.theme-vt-active::view-transition-old(root),
+html.theme-vt-active::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.theme-vt-active::view-transition-old(root) {
+  z-index: 1;
+}
+
+html.theme-vt-active::view-transition-new(root) {
+  z-index: 9999;
+}
+
+html[data-theme-transitioning="true"] body,
+html[data-theme-transitioning="true"] header,
+html[data-theme-transitioning="true"] nav,
+html[data-theme-transitioning="true"] aside,
+html[data-theme-transitioning="true"] main,
+html[data-theme-transitioning="true"] footer,
+html[data-theme-transitioning="true"] section,
+html[data-theme-transitioning="true"] article,
+html[data-theme-transitioning="true"] div,
+html[data-theme-transitioning="true"] a,
+html[data-theme-transitioning="true"] button,
+html[data-theme-transitioning="true"] input,
+html[data-theme-transitioning="true"] textarea,
+html[data-theme-transitioning="true"] select,
+html[data-theme-transitioning="true"] span:not(.mode-toggle-icon):not(.mode-toggle-halo),
+html[data-theme-transitioning="true"] p,
+html[data-theme-transitioning="true"] h1,
+html[data-theme-transitioning="true"] h2,
+html[data-theme-transitioning="true"] h3,
+html[data-theme-transitioning="true"] svg {
+  transition:
+    background-color 300ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 300ms cubic-bezier(0.23, 1, 0.32, 1),
+    color 260ms ease !important;
+}
+
+/* Interruptible ModeToggle SVG icon morph (GPU-only, zero keyframes) */
+.mode-toggle-icon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition:
+    transform 300ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 220ms ease;
+  will-change: transform, opacity;
+}
+
+.mode-toggle-halo {
+  transition: opacity 260ms ease;
+}
+
+.mode-toggle-moon.is-active {
+  opacity: 1;
+  transform: rotate(0deg) scale(1);
+}
+
+.mode-toggle-moon.is-hidden {
+  opacity: 0;
+  transform: rotate(-75deg) scale(0.62);
+}
+
+.mode-toggle-sun.is-active {
+  opacity: 1;
+  transform: rotate(0deg) scale(1);
+}
+
+.mode-toggle-sun.is-hidden {
+  opacity: 0;
+  transform: rotate(75deg) scale(0.62);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mode-toggle-btn:hover .mode-toggle-sun.is-active {
+    transform: rotate(18deg) scale(1.06);
+  }
+  .mode-toggle-btn:hover .mode-toggle-moon.is-active {
+    transform: rotate(-10deg) scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode-toggle-icon,
+  .mode-toggle-halo {
+    transition: opacity 180ms ease !important;
+  }
+  .mode-toggle-moon.is-hidden,
+  .mode-toggle-sun.is-hidden {
+    transform: none;
+  }
+  html[data-theme-transitioning="true"] body,
+  html[data-theme-transitioning="true"] header,
+  html[data-theme-transitioning="true"] nav,
+  html[data-theme-transitioning="true"] aside,
+  html[data-theme-transitioning="true"] main,
+  html[data-theme-transitioning="true"] footer,
+  html[data-theme-transitioning="true"] section,
+  html[data-theme-transitioning="true"] article,
+  html[data-theme-transitioning="true"] div,
+  html[data-theme-transitioning="true"] a,
+  html[data-theme-transitioning="true"] button,
+  html[data-theme-transitioning="true"] input,
+  html[data-theme-transitioning="true"] textarea,
+  html[data-theme-transitioning="true"] select,
+  html[data-theme-transitioning="true"] span:not(.mode-toggle-icon):not(.mode-toggle-halo),
+  html[data-theme-transitioning="true"] p,
+  html[data-theme-transitioning="true"] h1,
+  html[data-theme-transitioning="true"] h2,
+  html[data-theme-transitioning="true"] h3,
+  html[data-theme-transitioning="true"] svg {
+    transition:
+      background-color 180ms ease,
+      border-color 180ms ease,
+      color 180ms ease !important;
+  }
 }
 
 ::selection {
