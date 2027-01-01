@@ -4,6 +4,7 @@ import Projects from "@/components/home/Projects";
 import Skills from "@/components/home/Skills";
 import Certificates from "@/components/home/Certificates";
 import About from "@/components/home/About";
+import PublicChromeShell from "@/components/shared/PublicChromeShell";
 import { getPortfolioBundleCached } from "@/lib/portfolio-data";
 
 export default async function Home() {
@@ -19,7 +20,7 @@ export default async function Home() {
     };
 
     return (
-        <>
+        <PublicChromeShell>
             <div className="flex flex-col lg:h-[calc(100svh-86px)] lg:min-h-[540px]">
                 <Hero />
                 <TechMarquee />
@@ -28,6 +29,6 @@ export default async function Home() {
             {s.skills && <Skills />}
             {s.certificates && <Certificates />}
             {s.about && <About />}
-        </>
+        </PublicChromeShell>
     );
 }

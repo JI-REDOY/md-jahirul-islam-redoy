@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import { usePathname } from "next/navigation";
 import StudioBackdrop from "./StudioBackdrop";
 import IntroLoader from "./IntroLoader";
 import CustomCursor from "./CustomCursor";
@@ -11,18 +10,16 @@ import Footer from "./Footer";
 import LiveChatDrawer from "./LiveChatDrawer";
 import PublicNimoWidget from "./PublicNimoWidget";
 
+/**
+ * Unconditionally renders the full public portfolio chrome (IntroLoader, Navbar,
+ * Footer, LiveChat, Nimo) directly in SSR HTML — no usePathname() guard that could
+ * drop IntroLoader & Navbar during Next.js SSR/prerender and flash bare Hero!
+ */
 export default function PublicChromeShell({
     children,
 }: {
     children: React.ReactNode;
 }) {
-    const pathname = usePathname();
-    const isPublicPortfolio = pathname === "/";
-
-    if (!isPublicPortfolio) {
-        return <div className="min-h-screen w-full">{children}</div>;
-    }
-
     return (
         <>
             <StudioBackdrop />

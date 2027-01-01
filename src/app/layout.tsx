@@ -8,7 +8,6 @@ import {
 import "./globals.css";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { PortfolioProvider } from "@/components/shared/PortfolioProvider";
-import PublicChromeShell from "@/components/shared/PublicChromeShell";
 import { getPortfolioBundleCached, PortfolioBundle } from "@/lib/portfolio-data";
 import { getDhakaIsoDate } from "@/lib/date-utils";
 import {
@@ -449,7 +448,7 @@ export default async function RootLayout({
                             contactLinks: bundle.contactLinks,
                         }}
                     >
-                        <PublicChromeShell>{children}</PublicChromeShell>
+                        <div className="flex min-h-screen w-full flex-1 flex-col">{children}</div>
                     </PortfolioProvider>
                 </ThemeProvider>
             </body>
