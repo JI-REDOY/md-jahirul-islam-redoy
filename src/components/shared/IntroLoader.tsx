@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import Image from "next/image";
 
 const INTRO_SEEN_KEY = "jir_intro_seen_v1";
 
@@ -9,9 +8,18 @@ const IntroLoader = () => {
     const [show, setShow] = useState(true);
     const [phase, setPhase] = useState<"enter" | "slide" | "fade">("enter");
     const [logoStyle, setLogoStyle] = useState<React.CSSProperties>({});
+    const [logoReady, setLogoReady] = useState(false);
 
     const logoRef = useRef<HTMLDivElement>(null);
+    const darkImgRef = useRef<HTMLImageElement>(null);
     const startedHereRef = useRef(false);
+
+    useEffect(() => {
+        if (darkImgRef.current?.complete) {
+            const raf = requestAnimationFrame(() => setLogoReady(true));
+            return () => cancelAnimationFrame(raf);
+        }
+    }, []);
 
     useEffect(() => {
         let alreadySeen = false;
@@ -113,27 +121,27 @@ const IntroLoader = () => {
             }`}
             aria-hidden="true"
         >
-            {/* Solid Curtain Backdrop — covers page from frame 0, stays solid until logo lands */}
+            {/* Solid Curtain Backdrop — covers page from byte 0 (hides Hero eclipse ring underneath!) */}
             <div
                 className={`absolute inset-0 bg-[var(--bg-primary)] transition-opacity duration-300 ease-out ${
                     phase === "fade" ? "opacity-0" : "opacity-100"
                 }`}
             />
 
-            {/* Zero-cost radial-gradient spotlight (no GPU blur(130px) stall!) */}
+            {/* Soft spotlight appears ONLY once logo is painted (no empty skeleton circle flash!) */}
             <div
-                className={`pointer-events-none absolute h-[420px] w-[420px] rounded-full transition-[transform,opacity] duration-500 ease-out ${
-                    phase === "enter"
+                className={`pointer-events-none absolute h-[400px] w-[400px] rounded-full transition-[transform,opacity] duration-500 ease-out ${
+                    phase === "enter" && logoReady
                         ? "scale-100 opacity-100"
-                        : "scale-75 opacity-0"
+                        : "scale-90 opacity-0"
                 }`}
                 style={{
                     background:
-                        "radial-gradient(circle at center, color-mix(in srgb, var(--accent) 22%, transparent) 0%, transparent 70%)",
+                        "radial-gradient(circle at center, color-mix(in srgb, var(--accent) 18%, transparent) 0%, transparent 68%)",
                 }}
             />
 
-            {/* Dual-theme CSS logo (ZERO hydration swap flash between dark/light modes!) */}
+            {/* Tiny preloaded 2.7KB–4.7KB WebP logos — instant paint, zero /_next/image stall! */}
             <div
                 ref={logoRef}
                 className="relative z-20 flex h-24 w-24 items-center justify-center will-change-transform sm:h-28 sm:w-28"
@@ -144,20 +152,27 @@ const IntroLoader = () => {
                 }}
             >
                 <div className="animate-logo-pop relative h-full w-full">
-                    <Image
-                        src="/whiteLogo.png"
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                        ref={darkImgRef}
+                        src="/logo-intro-dark.webp"
                         alt="JI REDOY Logo"
                         width={112}
                         height={112}
-                        priority
+                        decoding="sync"
+                        fetchPriority="high"
+                        onLoad={() => setLogoReady(true)}
                         className="brand-logo-raw hero-img-dark h-full w-full object-contain"
                     />
-                    <Image
-                        src="/blackLogo.jpg"
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                        src="/logo-intro-light.webp"
                         alt="JI REDOY Logo"
                         width={112}
                         height={112}
-                        priority
+                        decoding="sync"
+                        fetchPriority="high"
+                        onLoad={() => setLogoReady(true)}
                         className="brand-logo-raw hero-img-light absolute inset-0 h-full w-full object-contain"
                     />
                 </div>

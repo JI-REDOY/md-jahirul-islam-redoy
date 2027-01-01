@@ -416,6 +416,13 @@ export default async function RootLayout({
         >
             <head>
                 <script dangerouslySetInnerHTML={{ __html: buildThemeScript(themeDefaults) }} />
+                <style
+                    dangerouslySetInnerHTML={{
+                        __html: `html:not(.intro-seen) .intro-loader-root{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:var(--bg-primary,#090b0a)}html[data-theme^="light"]:not(.intro-seen) .intro-loader-root{background:var(--bg-primary,#f6f4ee)}html.intro-seen .intro-loader-root{display:none!important}`,
+                    }}
+                />
+                <link rel="preload" as="image" href="/logo-intro-dark.webp" type="image/webp" />
+                <link rel="preload" as="image" href="/logo-intro-light.webp" type="image/webp" />
                 <script
                     type="application/ld+json"
                     dangerouslySetInnerHTML={{
