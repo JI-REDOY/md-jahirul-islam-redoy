@@ -504,7 +504,7 @@ const Skills = () => {
                                 />
                             </div>
                         ) : (
-                        <div key="skills-matrix" className="tab-switch-in flex h-full flex-col justify-between gap-2.5 xl:gap-3">
+                        <div key="skills-matrix" className="tab-switch-in flex h-full flex-col justify-between gap-4 lg:h-[492px]">
                             <HangingSkillRail
                                 label="Frontend"
                                 category="Frontend"
@@ -518,32 +518,38 @@ const Skills = () => {
                                 isLight={isLight}
                                 onSelectSkill={setActiveSkill}
                             />
-                            <HangingSkillRail
-                                label="Backend & Database"
-                                category="Backend"
-                                skills={backend}
-                                indexOffset={frontend.length}
-                                slideDirection="right"
-                                railOrder={1}
-                                avg={beAvg}
-                                activeSkillName={activeSkill.name}
-                                dimmed={filter !== "All" && filter !== "Backend"}
-                                isLight={isLight}
-                                onSelectSkill={setActiveSkill}
-                            />
-                            <HangingSkillRail
-                                label="Workflow & Deploy"
-                                category="Tools"
-                                skills={tools}
-                                indexOffset={frontend.length + backend.length}
-                                slideDirection="left"
-                                railOrder={2}
-                                avg={toolsAvg}
-                                activeSkillName={activeSkill.name}
-                                dimmed={filter !== "All" && filter !== "Tools"}
-                                isLight={isLight}
-                                onSelectSkill={setActiveSkill}
-                            />
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:gap-4">
+                                <div className="min-w-0 sm:col-span-5">
+                                    <HangingSkillRail
+                                        label="Backend"
+                                        category="Backend"
+                                        skills={backend}
+                                        indexOffset={frontend.length}
+                                        slideDirection="right"
+                                        railOrder={1}
+                                        avg={beAvg}
+                                        activeSkillName={activeSkill.name}
+                                        dimmed={filter !== "All" && filter !== "Backend"}
+                                        isLight={isLight}
+                                        onSelectSkill={setActiveSkill}
+                                    />
+                                </div>
+                                <div className="min-w-0 sm:col-span-7">
+                                    <HangingSkillRail
+                                        label="Workflow & Deploy"
+                                        category="Tools"
+                                        skills={tools}
+                                        indexOffset={frontend.length + backend.length}
+                                        slideDirection="left"
+                                        railOrder={2}
+                                        avg={toolsAvg}
+                                        activeSkillName={activeSkill.name}
+                                        dimmed={filter !== "All" && filter !== "Tools"}
+                                        isLight={isLight}
+                                        onSelectSkill={setActiveSkill}
+                                    />
+                                </div>
+                            </div>
                             {ai.length > 0 && (
                                 <HangingSkillRail
                                     label="AI Tools"
@@ -563,8 +569,8 @@ const Skills = () => {
                         )}
                     </div>
 
-                    {/* RIGHT: Precision Dial & Live Proof Dossier (flush in both Globe & Matrix modes) */}
-                    <div className={`flex min-w-0 flex-col lg:col-span-5 ${viewMode === "matrix" ? "lg:pt-[24px]" : "lg:min-h-[492px]"}`}>
+                    {/* RIGHT: Precision Dial & Live Proof Dossier (locked flush to 492px in both Globe & Matrix!) */}
+                    <div className="flex min-w-0 flex-col lg:col-span-5 lg:min-h-[492px]">
                         <div
                             onMouseMove={handleSpotMove}
                             className="about-spotlight-row flex w-full flex-1 flex-col justify-between rounded-[24px] border border-[var(--border-hover)] p-5 sm:p-6"

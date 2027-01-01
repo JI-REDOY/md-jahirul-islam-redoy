@@ -18,9 +18,9 @@ interface HangingSkillRailProps {
     onSelectSkill: (skill: Skill) => void;
 }
 
-const CARD_W = 104;
-const CARD_H = 108;
-const RAIL_PAD_X = 16;
+const CARD_W = 102;
+const CARD_H = 100;
+const RAIL_PAD_X = 14;
 const COMFORT_GAP = 12;
 const MIN_STEP = 38;
 const BARCODE_BARS = [2, 1, 1, 2, 1, 2, 1, 1, 1, 2, 1, 1, 2, 1, 2, 1];
@@ -208,7 +208,7 @@ export default function HangingSkillRail({
         }
     };
 
-    const showRackHint = isCrowded && !dimmed;
+    const showRackHint = isCrowded && !dimmed && railWidth >= 440;
 
     return (
         <div
@@ -218,21 +218,21 @@ export default function HangingSkillRail({
             onMouseLeave={() => setHoveredIdx(null)}
         >
             {/* Category Header */}
-            <div className="mb-1.5 flex h-4 items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                    <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--text-primary)]">
+            <div className="mb-1 flex h-4 items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate font-mono-code text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--text-primary)]">
                         {label}
                     </span>
-                    <span className="font-mono-code text-[9.5px] font-semibold tabular-nums text-[var(--text-muted)]">
+                    <span className="shrink-0 font-mono-code text-[9.5px] font-semibold tabular-nums text-[var(--text-muted)]">
                         {String(count).padStart(2, "0")}
                     </span>
                     {showRackHint && (
-                        <span className="hidden rounded-full border border-[var(--border-color)] px-1.5 py-[0.5px] font-mono-code text-[8px] uppercase tracking-[0.12em] text-[var(--text-muted)] sm:inline-flex">
+                        <span className="hidden shrink-0 rounded-full border border-[var(--border-color)] px-1.5 py-[0.5px] font-mono-code text-[8px] uppercase tracking-[0.12em] text-[var(--text-muted)] sm:inline-flex">
                             {Math.round(Math.abs(restAngleY))}° rack · hover to fan
                         </span>
                     )}
                 </div>
-                <span className="font-mono-code text-[9.5px] font-semibold uppercase tracking-[0.14em] tabular-nums text-[var(--text-muted)]">
+                <span className="shrink-0 font-mono-code text-[9.5px] font-semibold uppercase tracking-[0.14em] tabular-nums text-[var(--text-muted)]">
                     Avg {avg}%
                 </span>
             </div>
@@ -240,7 +240,7 @@ export default function HangingSkillRail({
             {/* Studio Rail & Hanging Access Passes Container */}
             <div
                 ref={trackRef}
-                className={`relative h-[142px] w-full ${
+                className={`relative h-[130px] w-full ${
                     needsScroll
                         ? "scrollbar-hide overflow-x-auto overflow-y-visible"
                         : "overflow-visible"
@@ -490,7 +490,7 @@ export default function HangingSkillRail({
 
                                 {/* Security Access Pass ID Card */}
                                 <div
-                                    className="relative -mt-[4px] flex w-full flex-col justify-between overflow-hidden rounded-[12px] border px-2.5 pb-2 pt-2.5 transition-[border-color,box-shadow,background-color] duration-250"
+                                    className="relative -mt-[4px] flex w-full flex-col justify-between overflow-hidden rounded-[12px] border px-2.5 pb-1.5 pt-2 transition-[border-color,box-shadow,background-color] duration-250"
                                     style={{
                                         height: `${CARD_H}px`,
                                         background: isLight
