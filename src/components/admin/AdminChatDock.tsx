@@ -12,15 +12,20 @@ export interface ChatImageAttachment {
     dataUrl: string;
 }
 
+interface BrowserSpeechRecognitionResult extends ArrayLike<{ transcript: string }> {
+    isFinal?: boolean;
+}
 interface BrowserSpeechRecognition extends EventTarget {
     lang: string;
+    continuous: boolean;
     interimResults: boolean;
     maxAlternatives: number;
-    onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-    onerror: (() => void) | null;
+    onresult: ((ev: { resultIndex?: number; results: ArrayLike<BrowserSpeechRecognitionResult> }) => void) | null;
+    onerror: ((ev: { error?: string }) => void) | null;
     onend: (() => void) | null;
     start: () => void;
     stop: () => void;
+    abort: () => void;
 }
 
 export interface ChatMsg {
@@ -453,7 +458,7 @@ export default function AdminChatDock({
     const [attachError, setAttachError] = useState<string | null>(null);
     const [listening, setListening] = useState(false);
     const [voiceLang, setVoiceLang] = useState<"en-US" | "bn-BD">("en-US");
-    const [autoSpeak, setAutoSpeak] = useState(true);
+    const [autoSpeak, setAutoSpeak] = useState(false);
     const [speakingId, setSpeakingId] = useState<string | null>(null);
 
     const listRef = useRef<HTMLDivElement>(null);
@@ -546,8 +551,17 @@ export default function AdminChatDock({
     const toggleMic = () => {
         if (typeof window === "undefined") return;
         if (listening && recognitionRef.current) {
-            recognitionRef.current.stop();
+            try {
+                recognitionRef.current.stop();
+            } catch {
+                // ignore
+            }
             setListening(false);
+            return;
+        }
+        setAttachError(null);
+        if (!window.isSecureContext) {
+            setAttachError("Mic requires HTTPS (or localhost). Open the live site.");
             return;
         }
         const w = window as unknown as {
@@ -556,31 +570,55 @@ export default function AdminChatDock({
         };
         const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
         if (!Rec) {
-            setAttachError("Voice input requires Chrome, Edge, or Android browser.");
+            setAttachError("Voice input requires Chrome, Edge, or Safari.");
             return;
         }
-        setAttachError(null);
+        try {
+            recognitionRef.current?.abort();
+        } catch {
+            // ignore
+        }
+        stopSpeaking();
+
         const rec = new Rec();
         rec.lang = voiceLang;
+        rec.continuous = false;
         rec.interimResults = true;
         rec.maxAlternatives = 1;
         let finalText = draftText.trim();
         rec.onresult = (ev) => {
-            const parts: string[] = [];
-            for (let i = 0; i < ev.results.length; i++) {
-                const seg = ev.results[i]?.[0]?.transcript;
-                if (seg) parts.push(seg);
+            let interim = "";
+            const start = typeof ev.resultIndex === "number" ? ev.resultIndex : 0;
+            for (let i = start; i < ev.results.length; i++) {
+                const res = ev.results[i];
+                const seg = res?.[0]?.transcript?.trim();
+                if (!seg) continue;
+                if (res?.isFinal) {
+                    finalText = `${finalText} ${seg}`.trim();
+                } else {
+                    interim = `${interim} ${seg}`.trim();
+                }
             }
-            const combined = parts.join(" ").trim();
-            finalText = combined;
-            setDraftText(combined);
+            setDraftText(`${finalText} ${interim}`.trim());
         };
-        rec.onerror = () => {
+        rec.onerror = (ev) => {
             setListening(false);
-            setAttachError("Mic access blocked or no speech detected.");
+            const code = ev?.error || "";
+            if (code === "not-allowed" || code === "service-not-allowed") {
+                setAttachError("Mic blocked — allow microphone access in browser settings.");
+            } else if (code === "audio-capture") {
+                setAttachError("No microphone found on this device.");
+            } else if (code === "network") {
+                setAttachError("Speech service unreachable — check internet.");
+            } else if (code === "no-speech") {
+                setAttachError("Didn't catch that — tap mic and speak clearly.");
+            } else if (code && code !== "aborted") {
+                setAttachError("Voice input failed — try again.");
+            }
         };
         rec.onend = () => {
             setListening(false);
+            recognitionRef.current = null;
             if (finalText && !busy) {
                 inputRef.current?.focus();
             }
@@ -591,6 +629,7 @@ export default function AdminChatDock({
             setListening(true);
         } catch {
             setListening(false);
+            setAttachError("Could not start microphone — try again.");
         }
     };
 

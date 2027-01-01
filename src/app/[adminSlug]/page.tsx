@@ -27,6 +27,13 @@ export async function generateMetadata({
         ...(valid
             ? {
                   manifest: `/api/admin-manifest/${adminSlug}`,
+                  icons: {
+                      icon: [
+                          { url: "/nimo-pwa-192.png", sizes: "192x192", type: "image/png" },
+                          { url: "/nimo-pwa-512.png", sizes: "512x512", type: "image/png" },
+                      ],
+                      apple: "/nimo-pwa-apple-180.png",
+                  },
                   appleWebApp: {
                       capable: true,
                       title: "JIR Studio",

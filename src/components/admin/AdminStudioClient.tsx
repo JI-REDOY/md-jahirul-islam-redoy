@@ -612,8 +612,8 @@ export default function AdminStudioClient({
                     vibrate?: number[];
                 } = {
                     body,
-                    icon: "/icon-192.png",
-                    badge: "/icon-192.png",
+                    icon: "/nimo-pwa-192.png",
+                    badge: "/nimo-pwa-192.png",
                     tag: "jir-live-chat",
                     silent: false,
                     renotify: true,
@@ -624,7 +624,7 @@ export default function AdminStudioClient({
                 try {
                     new Notification(title, {
                         body,
-                        icon: "/icon-192.png",
+                        icon: "/nimo-pwa-192.png",
                         tag: "jir-live-chat",
                         silent: false,
                     });

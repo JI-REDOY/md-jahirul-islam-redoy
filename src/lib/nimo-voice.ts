@@ -243,32 +243,98 @@ export function stopNimoVoice(): void {
     }
 }
 
+const BANGLA_MALE_HINTS = ["pradeep", "bashkar", "bn-bd-x-bng", "male"];
+const HINDI_MALE_HINTS = ["madhur", "prabhat", "male"];
+const CHINESE_MALE_HINTS = ["yunxi", "yunyang", "yunjian", "kangkang", "zhiwei", "danny", "google 普通话", "male"];
+const JAPANESE_MALE_HINTS = ["keita", "otoya", "daichi", "male"];
+const KOREAN_MALE_HINTS = ["injoon", "hyunjun", "male"];
+
+function detectReplyLang(text: string): "bn" | "hi" | "ar" | "ja" | "zh" | "ko" | "en" {
+    if (/[\u0980-\u09FF]/.test(text)) return "bn";
+    if (/[\u0900-\u097F]/.test(text)) return "hi";
+    if (/[\u0600-\u06FF]/.test(text)) return "ar";
+    // Check Japanese kana BEFORE Han/CJK so pure Chinese gets zh-CN instead of ja-JP!
+    if (/[\u3040-\u30FF]/.test(text)) return "ja";
+    if (/[\u4E00-\u9FFF]/.test(text)) return "zh";
+    if (/[\uAC00-\uD7AF]/.test(text)) return "ko";
+    return "en";
+}
+
+function pickVoiceForLang(langCode: "bn" | "hi" | "ar" | "ja" | "zh" | "ko"): PickedVoice {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        return { voice: null, confirmedMale: false };
+    }
+    const voices = window.speechSynthesis.getVoices();
+    const candidates = voices.filter((v) => v.lang.toLowerCase().startsWith(langCode));
+    if (candidates.length === 0) {
+        return { voice: null, confirmedMale: false };
+    }
+    const hints =
+        langCode === "bn"
+            ? BANGLA_MALE_HINTS
+            : langCode === "hi"
+              ? HINDI_MALE_HINTS
+              : langCode === "zh"
+                ? CHINESE_MALE_HINTS
+                : langCode === "ja"
+                  ? JAPANESE_MALE_HINTS
+                  : langCode === "ko"
+                    ? KOREAN_MALE_HINTS
+                    : ["hamed", "shakir", "naayf", "tarik", "male"];
+    for (const h of hints) {
+        const hit = candidates.find((v) => {
+            const id = `${v.name} ${v.voiceURI}`.toLowerCase();
+            return id.includes(h) && !isFemaleVoice(v);
+        });
+        if (hit) return { voice: hit, confirmedMale: true };
+    }
+    const nonFemale = candidates.find((v) => !isFemaleVoice(v));
+    return { voice: nonFemale || candidates[0], confirmedMale: false };
+}
+
 function fireUtterance(
     cleaned: string,
     callbacks?: { onEnd?: () => void; onError?: () => void }
 ): boolean {
     try {
         window.speechSynthesis.cancel();
-        const picked: PickedVoice = cachedConfirmedMale
-            ? { voice: cachedConfirmedMale, confirmedMale: true }
-            : pickJarvisVoice();
+        const detected = detectReplyLang(cleaned);
+        const picked: PickedVoice =
+            detected === "en"
+                ? cachedConfirmedMale
+                    ? { voice: cachedConfirmedMale, confirmedMale: true }
+                    : pickJarvisVoice()
+                : pickVoiceForLang(detected);
 
         const utter = new SpeechSynthesisUtterance(cleaned);
         if (picked.voice) {
             utter.voice = picked.voice;
             utter.lang = picked.voice.lang;
         } else {
-            utter.lang = "en-GB";
+            utter.lang =
+                detected === "bn"
+                    ? "bn-BD"
+                    : detected === "hi"
+                      ? "hi-IN"
+                      : detected === "ar"
+                        ? "ar-SA"
+                        : detected === "ja"
+                          ? "ja-JP"
+                          : detected === "zh"
+                            ? "zh-CN"
+                            : detected === "ko"
+                              ? "ko-KR"
+                              : "en-GB";
         }
 
-        // Deep, calm, composed JARVIS baritone — drop lower if OS lacked a confirmed male voice!
+        // Natural crisp human speaking pace (slightly faster) + deep composed male register
         const isKnownFemale = picked.voice ? isFemaleVoice(picked.voice) : false;
         if (picked.confirmedMale && !isKnownFemale) {
-            utter.pitch = 0.78;
-            utter.rate = 0.94;
+            utter.pitch = 0.8;
+            utter.rate = 1.06;
         } else {
-            utter.pitch = 0.62;
-            utter.rate = 0.91;
+            utter.pitch = 0.66;
+            utter.rate = 1.02;
         }
         utter.volume = 1;
         utter.onend = () => callbacks?.onEnd?.();

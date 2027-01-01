@@ -1,9 +1,15 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import NimoRobot, { NimoMood } from "./NimoRobot";
+import { usePortfolio } from "./PortfolioProvider";
+import { useTheme } from "@/context/ThemeContext";
 import { dispatchOpenLiveChat } from "@/lib/chat-types";
 import { speakAsNimo, stopNimoVoice } from "@/lib/nimo-voice";
+
+function escapeRegExp(s: string): string {
+    return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 interface NimoAction {
     label: string;
@@ -29,7 +35,7 @@ interface PublicNimoMsg {
 const WELCOME_MSG: PublicNimoMsg = {
     id: "nimo-welcome",
     role: "assistant",
-    text: "Good evening. I'm Nimo — Redoy's personal AI wingman. Speak or type in any language, and I'll brief you in crisp English. What would you like to explore?",
+    text: "Good evening. I'm Nimo — Redoy's AI wingman. I speak English by default, or just ask for Bangla or any language you prefer. What would you like to explore?",
     actions: [
         { label: "See Live Apps ↗", target: "projects" },
         { label: "Explore Skills ↗", target: "skills" },
@@ -44,14 +50,22 @@ const QUICK_CHIPS = [
     "How do I hire him?",
 ];
 
+interface BrowserSpeechResultItem {
+    transcript: string;
+}
+interface BrowserSpeechResult extends ArrayLike<BrowserSpeechResultItem> {
+    isFinal?: boolean;
+}
 interface BrowserSpeechRec extends EventTarget {
     lang: string;
+    continuous: boolean;
     interimResults: boolean;
-    onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-    onerror: (() => void) | null;
+    onresult: ((ev: { resultIndex?: number; results: ArrayLike<BrowserSpeechResult> }) => void) | null;
+    onerror: ((ev: { error?: string }) => void) | null;
     onend: (() => void) | null;
     start: () => void;
     stop: () => void;
+    abort: () => void;
 }
 
 const IDLE_TUCK_PX = 12;
@@ -68,6 +82,10 @@ const CLICK_MOVE_TOLERANCE = 8;
  * and strictly blocks any admin/internal probing.
  */
 export default function PublicNimoWidget() {
+    const { projects, skills } = usePortfolio();
+    const { mode } = useTheme();
+    const isLight = mode === "light";
+
     const [open, setOpen] = useState(false);
     const [hovered, setHovered] = useState(false);
     const [winkFlash, setWinkFlash] = useState(false);
@@ -77,8 +95,9 @@ export default function PublicNimoWidget() {
     const [input, setInput] = useState("");
     const [busy, setBusy] = useState(false);
     const [listening, setListening] = useState(false);
+    const [micError, setMicError] = useState<string | null>(null);
     const [micLang, setMicLang] = useState<"en-US" | "bn-BD">("en-US");
-    const [voiceOn, setVoiceOn] = useState(true);
+    const [voiceOn, setVoiceOn] = useState(false);
     const [speakingId, setSpeakingId] = useState<string | null>(null);
     const [showHint, setShowHint] = useState(false);
 
@@ -187,7 +206,7 @@ export default function PublicNimoWidget() {
             greetedVoiceRef.current = true;
             playReplyVoice(
                 "nimo-welcome",
-                "Hi, I'm Nimo — Redoy's digital wingman. Speak or type in any language, and I'll brief you in crisp English."
+                "Hi, I'm Nimo — Redoy's AI wingman. I speak English by default, or just ask for any language you like."
             );
         }
     }, [voiceOn, playReplyVoice]);
@@ -296,6 +315,95 @@ export default function PublicNimoWidget() {
         }
     };
 
+    // Build live XSS-safe entity matcher for clickable Project highlights & distinct Skill highlights
+    const highlightData = useMemo(() => {
+        const projectMap = new Map<string, string | null>();
+        for (const p of projects) {
+            const url = p.liveUrl || null;
+            const shortName = (p.shortTitle || "").trim();
+            const fullHead = (p.title.split("—")[0] || "").trim();
+            if (shortName.length >= 3) projectMap.set(shortName.toLowerCase(), url);
+            if (fullHead.length >= 3) projectMap.set(fullHead.toLowerCase(), url);
+        }
+        const skillSet = new Set<string>();
+        for (const s of skills) {
+            const nm = s.name.trim();
+            if (nm.length >= 2) skillSet.add(nm.toLowerCase());
+            if (nm === "Tailwind CSS") skillSet.add("tailwind");
+        }
+        const allTerms = Array.from(
+            new Set([
+                ...Array.from(projectMap.keys()),
+                ...Array.from(skillSet),
+            ])
+        ).sort((a, b) => b.length - a.length);
+
+        const metricPattern = "(?:CGPA\\s*\\d+(?:\\.\\d+)?|GPA\\s*\\d+(?:\\.\\d+)?|\\b\\d{1,3}\\+)";
+        const combined = allTerms.length
+            ? `(${allTerms.map((t) => (t.length <= 3 && !t.includes(".") ? `\\b${escapeRegExp(t)}\\b` : escapeRegExp(t))).join("|")}|${metricPattern})`
+            : `(${metricPattern})`;
+
+        return {
+            projectMap,
+            skillSet,
+            regex: new RegExp(combined, "gi"),
+        };
+    }, [projects, skills]);
+
+    const renderRichText = (text: string): React.ReactNode => {
+        const { projectMap, skillSet, regex } = highlightData;
+        const parts = text.split(regex);
+        if (parts.length <= 1) return text;
+        const techColor = isLight ? "#0369a1" : "#7dd3fc";
+        return parts.map((part, idx) => {
+            if (!part) return null;
+            const key = part.toLowerCase();
+            if (projectMap.has(key)) {
+                const liveUrl = projectMap.get(key);
+                return (
+                    <button
+                        key={`${idx}-${part}`}
+                        type="button"
+                        onClick={() => {
+                            if (liveUrl) {
+                                window.open(liveUrl, "_blank", "noopener,noreferrer");
+                            } else {
+                                runAction("projects");
+                            }
+                        }}
+                        title={liveUrl ? `Open ${part} live` : `Jump to ${part} in Works`}
+                        className="inline cursor-pointer font-bold text-accent underline decoration-[var(--accent)]/40 decoration-[1.5px] underline-offset-2 transition-colors hover:decoration-[var(--accent)]"
+                    >
+                        {part}
+                    </button>
+                );
+            }
+            if (skillSet.has(key)) {
+                return (
+                    <span
+                        key={`${idx}-${part}`}
+                        className="font-semibold"
+                        style={{ color: techColor }}
+                    >
+                        {part}
+                    </span>
+                );
+            }
+            if (/^(?:CGPA|GPA|\d{1,3}\+)/i.test(part)) {
+                return (
+                    <span
+                        key={`${idx}-${part}`}
+                        className="font-bold tabular-nums text-amber-300"
+                        style={{ color: isLight ? "#b45309" : "#fcd34d" }}
+                    >
+                        {part}
+                    </span>
+                );
+            }
+            return <React.Fragment key={idx}>{part}</React.Fragment>;
+        });
+    };
+
     const sendQuestion = useCallback(
         async (raw: string) => {
             const text = raw.trim();
@@ -362,8 +470,17 @@ export default function PublicNimoWidget() {
 
     const toggleMic = () => {
         if (listening && recRef.current) {
-            recRef.current.stop();
+            try {
+                recRef.current.stop();
+            } catch {
+                // ignore
+            }
             setListening(false);
+            return;
+        }
+        setMicError(null);
+        if (typeof window !== "undefined" && !window.isSecureContext) {
+            setMicError("Mic requires HTTPS (or localhost). Open the live site.");
             return;
         }
         const w = window as unknown as {
@@ -371,27 +488,60 @@ export default function PublicNimoWidget() {
             webkitSpeechRecognition?: new () => BrowserSpeechRec;
         };
         const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
-        if (!Rec) return;
+        if (!Rec) {
+            setMicError("Voice input requires Chrome, Edge, or Safari.");
+            return;
+        }
 
+        // Safely clear any lingering recognition instance (prevents InvalidStateError on rapid tap)
+        try {
+            recRef.current?.abort();
+        } catch {
+            // ignore
+        }
         stopNimoVoice();
         setSpeakingId(null);
+
+        let finalTranscript = "";
         let latestTranscript = "";
         const rec = new Rec();
         rec.lang = micLang;
+        rec.continuous = false;
         rec.interimResults = true;
         rec.onresult = (ev) => {
-            const parts: string[] = [];
-            for (let i = 0; i < ev.results.length; i++) {
-                const seg = ev.results[i]?.[0]?.transcript;
-                if (seg) parts.push(seg);
+            let interim = "";
+            const start = typeof ev.resultIndex === "number" ? ev.resultIndex : 0;
+            for (let i = start; i < ev.results.length; i++) {
+                const res = ev.results[i];
+                const seg = res?.[0]?.transcript?.trim();
+                if (!seg) continue;
+                if (res?.isFinal) {
+                    finalTranscript = `${finalTranscript} ${seg}`.trim();
+                } else {
+                    interim = `${interim} ${seg}`.trim();
+                }
             }
-            latestTranscript = parts.join(" ").trim();
+            latestTranscript = `${finalTranscript} ${interim}`.trim();
             setInput(latestTranscript);
         };
-        rec.onerror = () => setListening(false);
+        rec.onerror = (ev) => {
+            setListening(false);
+            const code = ev?.error || "";
+            if (code === "not-allowed" || code === "service-not-allowed") {
+                setMicError("Mic blocked — allow microphone access in browser settings.");
+            } else if (code === "audio-capture") {
+                setMicError("No microphone found on this device.");
+            } else if (code === "network") {
+                setMicError("Speech service unreachable — check internet.");
+            } else if (code === "no-speech") {
+                setMicError("Didn't catch that — tap mic and speak clearly.");
+            } else if (code && code !== "aborted") {
+                setMicError("Voice input failed — try typing or tap mic again.");
+            }
+        };
         rec.onend = () => {
             setListening(false);
-            // Smooth hands-free conversation: auto-send spoken question when user finishes talking!
+            recRef.current = null;
             if (latestTranscript) {
                 void sendQuestion(latestTranscript);
             }
@@ -402,6 +552,7 @@ export default function PublicNimoWidget() {
             setListening(true);
         } catch {
             setListening(false);
+            setMicError("Could not start microphone — try again.");
         }
     };
 
@@ -439,7 +590,7 @@ export default function PublicNimoWidget() {
                                         ? "Listening..."
                                         : busy
                                           ? "Thinking..."
-                                          : "AI Assistant · Any lang in"}
+                                          : "AI Assistant · English default"}
                                 </span>
                             </p>
                         </div>
@@ -463,7 +614,7 @@ export default function PublicNimoWidget() {
                                 color: voiceOn ? "var(--accent)" : "var(--text-muted)",
                             }}
                         >
-                            {voiceOn ? "Voice ON" : "Muted"}
+                            {voiceOn ? "Voice ON" : "Voice OFF"}
                         </button>
                         <button
                             type="button"
@@ -500,7 +651,9 @@ export default function PublicNimoWidget() {
                                             : undefined
                                     }
                                 >
-                                    <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                                    <p className="whitespace-pre-wrap break-words">
+                                        {isUser ? m.text : renderRichText(m.text)}
+                                    </p>
                                     {m.actions && m.actions.length > 0 && (
                                         <div className="mt-2.5 flex flex-wrap gap-1.5">
                                             {m.actions.map((act) => (
@@ -554,6 +707,12 @@ export default function PublicNimoWidget() {
                         ))}
                     </div>
                 </div>
+
+                {micError && (
+                    <p className="mx-3 mb-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-[10.5px] leading-snug text-rose-300">
+                        {micError}
+                    </p>
+                )}
 
                 {/* Messenger Composer — Voice & Text ONLY (zero image upload!) */}
                 <form

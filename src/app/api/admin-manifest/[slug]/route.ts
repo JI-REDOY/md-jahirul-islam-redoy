@@ -18,17 +18,17 @@ export async function GET(
         scope: `/${slug}`,
         display: "standalone",
         orientation: "portrait-primary",
-        background_color: "#09090b",
-        theme_color: "#09090b",
+        background_color: "#090d0a",
+        theme_color: "#090d0a",
         icons: [
             {
-                src: "/icon-192.png",
+                src: "/nimo-pwa-192.png",
                 sizes: "192x192",
                 type: "image/png",
                 purpose: "any maskable",
             },
             {
-                src: "/icon-512.png",
+                src: "/nimo-pwa-512.png",
                 sizes: "512x512",
                 type: "image/png",
                 purpose: "any maskable",
