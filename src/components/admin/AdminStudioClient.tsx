@@ -217,7 +217,7 @@ function makeWelcomeMsg(): ChatMsg {
         role: "assistant",
         timestamp: nowStamp(),
         actionType: "none",
-        text: "Hi! Ami Nimo — tomar personal AI assistant. Bangla ba English e type koro, mic diye kotha bolo, ba screenshot/image upload koro! Project, skill, bio, theme sob 1 click e live save kore dibo.",
+        text: "Good day, Sir. I'm Nimo, your Admin Panel AI Assistant. Tell me what you'd like to do — update projects, skills, bio, themes, certificates, or inspect screenshots — and I'll handle it right away.",
     };
 }
 

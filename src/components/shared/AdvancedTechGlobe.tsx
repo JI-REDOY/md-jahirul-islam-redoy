@@ -295,6 +295,7 @@ const AdvancedTechGlobe = ({
 }: AdvancedTechGlobeProps) => {
     const wrapperRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
+    const touchZoneRef = useRef<HTMLDivElement>(null);
     const nodeRefs = useRef<(HTMLButtonElement | null)[]>([]);
     const bearingRef = useRef<HTMLSpanElement>(null);
     const statusTextRef = useRef<HTMLSpanElement>(null);
@@ -579,6 +580,21 @@ const AdvancedTechGlobe = ({
             dpr = nd;
             canvas.width = Math.round(width * dpr);
             canvas.height = Math.round(height * dpr);
+
+            // Sync invisible circular touch-capture overlay to match the exact rendered globe sphere
+            const tz = touchZoneRef.current;
+            if (tz) {
+                const isSmall = width < 480;
+                const cx = width / 2;
+                const cy = height / 2 - (isSmall ? 30 : 22);
+                const r = isSmall
+                    ? Math.min(width * 0.365, height * 0.305)
+                    : Math.min(width, height) * (compact ? 0.335 : 0.35);
+                tz.style.left = `${(cx - r).toFixed(1)}px`;
+                tz.style.top = `${(cy - r).toFixed(1)}px`;
+                tz.style.width = `${(r * 2).toFixed(1)}px`;
+                tz.style.height = `${(r * 2).toFixed(1)}px`;
+            }
             return true;
         };
 
@@ -1230,6 +1246,21 @@ const AdvancedTechGlobe = ({
 
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
         if ((e.target as HTMLElement).closest("[data-globe-dock]")) return;
+
+        // On touch devices, ONLY spin the globe when touching inside the circular sphere!
+        // Swipes anywhere in the empty space around the sphere scroll the page naturally.
+        if (e.pointerType === "touch" && !(e.target as HTMLElement).closest("button")) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const isSmall = rect.width < 480;
+            const cx = rect.width / 2;
+            const cy = rect.height / 2 - (isSmall ? 30 : 22);
+            const r = isSmall
+                ? Math.min(rect.width * 0.365, rect.height * 0.305)
+                : Math.min(rect.width, rect.height) * (compact ? 0.335 : 0.35);
+            const dist = Math.hypot(e.clientX - rect.left - cx, e.clientY - rect.top - cy);
+            if (dist > r * 1.04) return;
+        }
+
         const st = stateRef.current;
         if (st.pointerId !== null && st.pointerId !== e.pointerId) return;
         st.pointerId = e.pointerId;
@@ -1312,15 +1343,23 @@ const AdvancedTechGlobe = ({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
-            className={`relative w-full select-none outline-none touch-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--bg-primary)] ${
+            className={`relative w-full select-none outline-none touch-pan-y focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--bg-primary)] ${
                 compact ? "h-[380px] sm:h-[415px]" : "h-[430px] sm:h-[455px] lg:h-[492px]"
             } ${isDragging ? "cursor-grabbing" : "cursor-grab"}`}
-            style={{ touchAction: "none", WebkitUserSelect: "none" }}
+            style={{ touchAction: "pan-y", WebkitUserSelect: "none" }}
             aria-label="Interactive 3D Tech Globe. Drag to rotate, use Left or Right arrow keys to step skills, Space to pause."
         >
             <canvas
                 ref={canvasRef}
-                className="pointer-events-none absolute inset-0 block h-full w-full touch-none"
+                className="pointer-events-none absolute inset-0 block h-full w-full touch-pan-y"
+                style={{ touchAction: "pan-y" }}
+            />
+
+            {/* Exact circular touch-lock zone over the sphere only — empty margin scrolls page normally! */}
+            <div
+                ref={touchZoneRef}
+                aria-hidden="true"
+                className="absolute rounded-full touch-none"
                 style={{ touchAction: "none" }}
             />
 

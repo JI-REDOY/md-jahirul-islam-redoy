@@ -105,6 +105,7 @@ export default function PublicNimoWidget() {
     const recRef = useRef<BrowserSpeechRec | null>(null);
     const greetedVoiceRef = useRef(false);
     const messagesRef = useRef(messages);
+    const sendQuestionRef = useRef<(raw: string) => Promise<void>>(async () => {});
     const dragRef = useRef<{
         pointerId: number;
         startX: number;
@@ -468,6 +469,10 @@ export default function PublicNimoWidget() {
         [busy, voiceOn, playReplyVoice]
     );
 
+    useEffect(() => {
+        sendQuestionRef.current = sendQuestion;
+    }, [sendQuestion]);
+
     const toggleMic = () => {
         if (listening && recRef.current) {
             try {
@@ -504,6 +509,7 @@ export default function PublicNimoWidget() {
 
         let finalTranscript = "";
         let latestTranscript = "";
+        let didSend = false;
         const rec = new Rec();
         rec.lang = micLang;
         rec.continuous = false;
@@ -542,8 +548,11 @@ export default function PublicNimoWidget() {
         rec.onend = () => {
             setListening(false);
             recRef.current = null;
-            if (latestTranscript) {
-                void sendQuestion(latestTranscript);
+            const spoken = latestTranscript.trim();
+            if (!didSend && spoken) {
+                didSend = true;
+                setInput("");
+                void sendQuestionRef.current(spoken);
             }
         };
         recRef.current = rec;

@@ -466,6 +466,15 @@ export default function AdminChatDock({
     const fileInputRef = useRef<HTMLInputElement>(null);
     const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
     const lastSpokenIdRef = useRef<string | null>(null);
+    const onSendRef = useRef(onSend);
+    const busyRef = useRef(busy);
+    const attachedImgRef = useRef(attachedImage);
+
+    useEffect(() => {
+        onSendRef.current = onSend;
+        busyRef.current = busy;
+        attachedImgRef.current = attachedImage;
+    }, [onSend, busy, attachedImage]);
 
     useEffect(() => {
         const el = listRef.current;
@@ -586,6 +595,8 @@ export default function AdminChatDock({
         rec.interimResults = true;
         rec.maxAlternatives = 1;
         let finalText = draftText.trim();
+        let latestText = finalText;
+        let didSend = false;
         rec.onresult = (ev) => {
             let interim = "";
             const start = typeof ev.resultIndex === "number" ? ev.resultIndex : 0;
@@ -599,7 +610,8 @@ export default function AdminChatDock({
                     interim = `${interim} ${seg}`.trim();
                 }
             }
-            setDraftText(`${finalText} ${interim}`.trim());
+            latestText = `${finalText} ${interim}`.trim();
+            setDraftText(latestText);
         };
         rec.onerror = (ev) => {
             setListening(false);
@@ -619,8 +631,15 @@ export default function AdminChatDock({
         rec.onend = () => {
             setListening(false);
             recognitionRef.current = null;
-            if (finalText && !busy) {
-                inputRef.current?.focus();
+            const spoken = latestText.trim();
+            if (!didSend && spoken && !busyRef.current) {
+                didSend = true;
+                stopSpeaking();
+                onSendRef.current(spoken, attachedImgRef.current);
+                setDraftText("");
+                setAttachedImage(null);
+                setAttachError(null);
+                if (inputRef.current) inputRef.current.style.height = "30px";
             }
         };
         recognitionRef.current = rec;
