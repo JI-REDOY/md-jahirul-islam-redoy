@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import AdvancedTechGlobe from "../shared/AdvancedTechGlobe";
+import HangingSkillRail from "./HangingSkillRail";
 import { iconPaths } from "../shared/SkillIconSVG";
 import { usePortfolio } from "@/components/shared/PortfolioProvider";
 import { Skill } from "@/types/skill.types";
@@ -297,14 +298,11 @@ const Skills = () => {
         e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
     };
 
-    const isMutedTile = (skill: Skill) => filter !== "All" && skill.category !== filter;
-
     const getIconColor = (skill: Skill) => {
         const upper = skill.color.toUpperCase();
         if (upper === "#FFFFFF" || upper === "#FFF") {
             return "var(--text-primary)";
         }
-        // Darken yellow slightly in light mode for crisp readability
         if (isLight && upper === "#F7DF1E") return "#CA8A04";
         return skill.color;
     };
@@ -315,124 +313,6 @@ const Skills = () => {
     );
     const activeIconPath = activeSkill.iconPath || iconPaths[activeSkill.icon];
     const dialOffset = DIAL_CIRC * (1 - activeSkill.level / 100);
-    const emerald = isLight ? "#047857" : "#34D399";
-
-    const renderTile = (skill: Skill) => {
-        const path = skill.iconPath || iconPaths[skill.icon];
-        const isActive = activeSkill.name === skill.name;
-        const dimmed = isMutedTile(skill);
-        const iconColor = getIconColor(skill);
-        const shortName = skill.name === "Tailwind CSS" ? "Tailwind" : skill.name;
-
-        return (
-            <button
-                key={skill.name}
-                type="button"
-                data-active={isActive}
-                aria-pressed={isActive}
-                onClick={() => setActiveSkill(skill)}
-                onMouseEnter={() => {
-                    if (window.matchMedia("(pointer: fine)").matches && !dimmed) {
-                        setActiveSkill(skill);
-                    }
-                }}
-                className={`skill-keycap group flex h-[74px] w-full flex-col justify-between overflow-hidden rounded-[16px] p-2.5 text-left sm:h-[74px] sm:p-3 ${
-                    dimmed ? "opacity-30 hover:opacity-75" : "opacity-100"
-                }`}
-            >
-                {/* Top row: real brand icon + numeric proficiency */}
-                <div className="flex w-full items-start justify-between gap-2">
-                    <span
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border-color)] transition-colors"
-                        style={{
-                            backgroundColor: isActive
-                                ? "var(--accent-soft)"
-                                : "var(--surface-recessed)",
-                            borderColor: isActive ? "color-mix(in srgb, var(--accent) 45%, transparent)" : undefined,
-                        }}
-                    >
-                        {path ? (
-                            <svg
-                                width={16}
-                                height={16}
-                                viewBox="0 0 24 24"
-                                style={{ fill: iconColor }}
-                                aria-hidden="true"
-                            >
-                                <path d={path} />
-                            </svg>
-                        ) : (
-                            <span
-                                className="font-heading text-[10px] font-extrabold leading-none tracking-tight"
-                                style={{ color: iconColor }}
-                                aria-hidden="true"
-                            >
-                                {skill.name.slice(0, 2).toUpperCase()}
-                            </span>
-                        )}
-                    </span>
-
-                    <span
-                        className="font-mono-code text-[10.5px] font-bold tabular-nums transition-colors"
-                        style={{
-                            color: isActive ? "var(--accent)" : "var(--text-muted)",
-                        }}
-                    >
-                        {skill.level}%
-                    </span>
-                </div>
-
-                {/* Bottom row: crisp name + subtle bottom meter */}
-                <div className="flex w-full flex-col gap-1.5">
-                    <span className="truncate font-heading text-[12.5px] font-bold tracking-tight text-[var(--text-primary)]">
-                        {shortName}
-                    </span>
-                    <div className="h-[2px] w-full overflow-hidden rounded-full bg-[var(--border-color)]">
-                        <div
-                            className="h-full rounded-full transition-all duration-500"
-                            style={{
-                                width: `${skill.level}%`,
-                                backgroundColor: isActive
-                                    ? "var(--accent)"
-                                    : isLight
-                                      ? "rgba(15, 23, 42, 0.34)"
-                                      : "rgba(226, 232, 240, 0.36)",
-                            }}
-                        />
-                    </div>
-                </div>
-            </button>
-        );
-    };
-
-    const renderShelfHeader = (
-        label: string,
-        count: number,
-        avg: number,
-        key: Skill["category"]
-    ) => {
-        const dim = filter !== "All" && filter !== key;
-        // Subtle subtle shelf label height so right card aligns cleanly
-        return (
-            <div
-                className={`mb-2 flex h-4 items-center justify-between gap-3 transition-opacity duration-200 ${
-                    dim ? "opacity-35" : "opacity-100"
-                }`}
-            >
-                <div className="flex items-center gap-2">
-                    <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--text-primary)]">
-                        {label}
-                    </span>
-                    <span className="font-mono-code text-[9.5px] font-semibold tabular-nums text-[var(--text-muted)]">
-                        {String(count).padStart(2, "0")}
-                    </span>
-                </div>
-                <span className="font-mono-code text-[9.5px] font-semibold uppercase tracking-[0.14em] tabular-nums text-[var(--text-muted)]">
-                    Avg {avg}%
-                </span>
-            </div>
-        );
-    };
 
     return (
         <section
@@ -624,78 +504,61 @@ const Skills = () => {
                                 />
                             </div>
                         ) : (
-                        <div key="skills-matrix" className="tab-switch-in flex h-full flex-col justify-between gap-3 xl:gap-3.5">
-                        {/* Shelf 1: Frontend (4×2 rectangular grid with quiet Avg capstone tile) */}
-                        <div>
-                            {renderShelfHeader("Frontend", frontend.length, feAvg, "Frontend")}
-                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-2.5">
-                                {frontend.map((s) => renderTile(s))}
-
-                                {/* Balanced 8th Capstone Summary Slot */}
-                                <div
-                                    aria-hidden="true"
-                                    className={`flex h-[74px] flex-col justify-between rounded-[16px] border border-dashed border-[var(--border-hover)] p-2.5 sm:h-[74px] ${
-                                        filter !== "All" && filter !== "Frontend"
-                                            ? "opacity-25"
-                                            : "opacity-100"
-                                    }`}
-                                    style={{
-                                        backgroundColor: "var(--surface-recessed)",
-                                    }}
-                                >
-                                    <div className="flex items-center justify-between">
-                                        <span className="font-mono-code text-[8.5px] font-semibold uppercase tracking-[0.16em] text-[var(--text-muted)]">
-                                            UI Focus
-                                        </span>
-                                        <span
-                                            className="h-1.5 w-1.5 rounded-full"
-                                            style={{ backgroundColor: emerald }}
-                                        />
-                                    </div>
-                                    <div className="flex flex-col gap-0.5">
-                                        <p className="font-heading text-[17px] font-extrabold leading-none tabular-nums text-[var(--text-primary)]">
-                                            {feAvg}%
-                                        </p>
-                                        <p className="font-mono-code text-[8.5px] leading-none uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                                            {frontend.length} core tools
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Shelf 2: Backend (3 wide flush tiles; Express spans 2 cols on mobile for flush rectangle) */}
-                        <div>
-                            {renderShelfHeader("Backend & Database", backend.length, beAvg, "Backend")}
-                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-2.5">
-                                {backend.map((s, idx) => (
-                                    <div
-                                        key={s.name}
-                                        className={idx === 2 ? "col-span-2 sm:col-span-1" : ""}
-                                    >
-                                        {renderTile(s)}
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Shelf 3: Workflow & Deploy (4 flush tiles) */}
-                        <div>
-                            {renderShelfHeader("Workflow & Deploy", tools.length, toolsAvg, "Tools")}
-                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-2.5">
-                                {tools.map((s) => renderTile(s))}
-                            </div>
-                        </div>
-
-                        {/* Shelf 4: AI Tools (4 flush tiles) */}
-                        {ai.length > 0 && (
-                        <div>
-                            {renderShelfHeader("AI Tools", ai.length, aiAvg, "AI")}
-                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-2.5">
-                                {ai.map((s) => renderTile(s))}
-                            </div>
-                        </div>
-                        )}
+                        <div key="skills-matrix" className="tab-switch-in flex h-full flex-col justify-between gap-2.5 xl:gap-3">
+                            <HangingSkillRail
+                                label="Frontend"
+                                category="Frontend"
+                                skills={frontend}
+                                indexOffset={0}
+                                slideDirection="left"
+                                railOrder={0}
+                                avg={feAvg}
+                                activeSkillName={activeSkill.name}
+                                dimmed={filter !== "All" && filter !== "Frontend"}
+                                isLight={isLight}
+                                onSelectSkill={setActiveSkill}
+                            />
+                            <HangingSkillRail
+                                label="Backend & Database"
+                                category="Backend"
+                                skills={backend}
+                                indexOffset={frontend.length}
+                                slideDirection="right"
+                                railOrder={1}
+                                avg={beAvg}
+                                activeSkillName={activeSkill.name}
+                                dimmed={filter !== "All" && filter !== "Backend"}
+                                isLight={isLight}
+                                onSelectSkill={setActiveSkill}
+                            />
+                            <HangingSkillRail
+                                label="Workflow & Deploy"
+                                category="Tools"
+                                skills={tools}
+                                indexOffset={frontend.length + backend.length}
+                                slideDirection="left"
+                                railOrder={2}
+                                avg={toolsAvg}
+                                activeSkillName={activeSkill.name}
+                                dimmed={filter !== "All" && filter !== "Tools"}
+                                isLight={isLight}
+                                onSelectSkill={setActiveSkill}
+                            />
+                            {ai.length > 0 && (
+                                <HangingSkillRail
+                                    label="AI Tools"
+                                    category="AI"
+                                    skills={ai}
+                                    indexOffset={frontend.length + backend.length + tools.length}
+                                    slideDirection="right"
+                                    railOrder={3}
+                                    avg={aiAvg}
+                                    activeSkillName={activeSkill.name}
+                                    dimmed={filter !== "All" && filter !== "AI"}
+                                    isLight={isLight}
+                                    onSelectSkill={setActiveSkill}
+                                />
+                            )}
                         </div>
                         )}
                     </div>

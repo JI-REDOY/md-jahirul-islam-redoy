@@ -1,31 +1,68 @@
 "use client";
 
 /**
- * Shared JARVIS-inspired refined male English voice selector for Nimo
- * (uses built-in OS/browser SpeechSynthesis — zero external API cost).
+ * Shared JARVIS-inspired deep British male voice engine for Nimo.
+ * Waits briefly for async browser voices (fixes Chrome's first-click female default),
+ * recognizes Windows/Edge/macOS/Android Google TTS male voice IDs,
+ * and drops pitch dynamically if a device lacks a confirmed male voice.
  */
 
 const PREFERRED_MALE_VOICES = [
+    // Chrome Desktop British Male (best free JARVIS tone!)
     "google uk english male",
+    // Edge / Windows 11 Natural British & US Male voices
     "microsoft ryan",
+    "microsoft thomas",
     "microsoft george",
-    "arthur",
-    "oliver",
-    "daniel",
+    "microsoft alfie",
+    "microsoft elliot",
+    "microsoft oliver",
+    "microsoft noah",
+    "microsoft christopher",
+    "microsoft andrew",
+    "microsoft brian",
     "microsoft guy",
+    "microsoft eric",
+    "microsoft roger",
+    "microsoft steffan",
     "microsoft mark",
     "microsoft david",
+    "microsoft richard",
+    "microsoft william",
+    "microsoft liam",
+    "microsoft connor",
+    "microsoft sean",
+    "microsoft sam",
+    "microsoft prabhat",
+    "microsoft ravi",
+    // macOS / iOS refined male voices
+    "daniel",
+    "arthur",
+    "oliver",
     "aaron",
+    "gordon",
+    "jamie",
     "alex",
     "fred",
     "reed",
-    "gordon",
     "james",
     "liam",
+    "evan",
+    "nathan",
+    "tom",
+    // Android Chrome Google TTS male voice IDs
+    "en-gb-x-gbd",
+    "en-gb-x-rjs",
+    "en-us-x-tpd",
+    "en-us-x-iom",
+    "en-us-x-iob",
+    "en-us-x-iol",
 ];
 
 const KNOWN_FEMALE_HINTS = [
     "female",
+    "woman",
+    "girl",
     "zira",
     "hazel",
     "susan",
@@ -39,6 +76,7 @@ const KNOWN_FEMALE_HINTS = [
     "jenny",
     "sonia",
     "libby",
+    "maisie",
     "heera",
     "neerja",
     "kalpana",
@@ -47,71 +85,199 @@ const KNOWN_FEMALE_HINTS = [
     "serena",
     "allison",
     "ava",
+    "emma",
+    "michelle",
+    "ana",
+    "ashley",
+    "cora",
+    "elizabeth",
+    "molly",
+    "monica",
+    "elena",
+    "eva",
+    "grace",
+    "chloe",
+    "sophia",
+    "olivia",
+    "isabella",
+    "emily",
+    "natasha",
+    "clara",
+    "claire",
+    "laura",
+    "lucy",
+    "martha",
+    "catherine",
+    "rachel",
+    "hannah",
+    "sarah",
+    "linda",
+    "kathy",
     "nora",
+    "zoe",
+    "veena",
+    "lekha",
+    "sangeeta",
     "google uk english female",
     "google us english",
+    // Android Google TTS known female IDs
+    "en-gb-x-gba",
+    "en-gb-x-gbb",
+    "en-gb-x-gbc",
+    "en-gb-x-fis",
+    "en-us-x-sfg",
+    "en-us-x-tpc",
+    "en-us-x-tpf",
+    "en-us-x-iog",
 ];
 
-let cachedVoice: SpeechSynthesisVoice | null = null;
+interface PickedVoice {
+    voice: SpeechSynthesisVoice | null;
+    confirmedMale: boolean;
+}
 
-function pickJarvisVoice(): SpeechSynthesisVoice | null {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+let cachedConfirmedMale: SpeechSynthesisVoice | null = null;
+let pendingWaitTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingVoicesHandler: (() => void) | null = null;
+
+function isFemaleVoice(v: SpeechSynthesisVoice): boolean {
+    const n = `${v.name} ${v.voiceURI}`.toLowerCase();
+    if (n.includes("male") && !n.includes("female")) return false;
+    return KNOWN_FEMALE_HINTS.some((hint) => n.includes(hint));
+}
+
+function pickJarvisVoice(): PickedVoice {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        return { voice: null, confirmedMale: false };
+    }
     const voices = window.speechSynthesis.getVoices();
-    if (!voices || voices.length === 0) return null;
+    if (!voices || voices.length === 0) {
+        return { voice: null, confirmedMale: false };
+    }
 
-    // 1. Exact priority match against curated refined male voices (British first!)
+    // 1. Exact priority match against curated deep male voices (British JARVIS first!)
     for (const target of PREFERRED_MALE_VOICES) {
-        const found = voices.find((v) => v.name.toLowerCase().includes(target));
+        const found = voices.find((v) => {
+            const id = `${v.name} ${v.voiceURI}`.toLowerCase();
+            return id.includes(target) && !isFemaleVoice(v);
+        });
         if (found) {
-            cachedVoice = found;
-            return found;
+            cachedConfirmedMale = found;
+            return { voice: found, confirmedMale: true };
         }
     }
 
-    // 2. Any en-GB voice that isn't explicitly female
-    const gbMale = voices.find((v) => {
-        const n = v.name.toLowerCase();
+    // 2. Any en-GB voice explicitly labeled male
+    const gbExplicitMale = voices.find((v) => {
+        const id = `${v.name} ${v.voiceURI}`.toLowerCase();
         return (
             v.lang.toLowerCase().startsWith("en-gb") &&
-            !KNOWN_FEMALE_HINTS.some((f) => n.includes(f))
+            id.includes("male") &&
+            !id.includes("female")
         );
     });
-    if (gbMale) {
-        cachedVoice = gbMale;
-        return gbMale;
+    if (gbExplicitMale) {
+        cachedConfirmedMale = gbExplicitMale;
+        return { voice: gbExplicitMale, confirmedMale: true };
     }
 
-    // 3. Any English voice explicitly mentioning "male" or not matching known female voices
-    const anyEnMale = voices.find((v) => {
-        const n = v.name.toLowerCase();
+    // 3. Any English voice explicitly labeled male
+    const anyExplicitMale = voices.find((v) => {
+        const id = `${v.name} ${v.voiceURI}`.toLowerCase();
         return (
             v.lang.toLowerCase().startsWith("en") &&
-            (n.includes("male") || !KNOWN_FEMALE_HINTS.some((f) => n.includes(f)))
+            id.includes("male") &&
+            !id.includes("female")
         );
     });
-    if (anyEnMale) {
-        cachedVoice = anyEnMale;
-        return anyEnMale;
+    if (anyExplicitMale) {
+        cachedConfirmedMale = anyExplicitMale;
+        return { voice: anyExplicitMale, confirmedMale: true };
     }
 
-    // 4. Fallback to first English voice
+    // 4. Any en-GB voice that isn't known female (don't permanently lock cache!)
+    const gbNonFemale = voices.find(
+        (v) => v.lang.toLowerCase().startsWith("en-gb") && !isFemaleVoice(v)
+    );
+    if (gbNonFemale) {
+        return { voice: gbNonFemale, confirmedMale: false };
+    }
+
+    // 5. Any English voice that isn't known female (don't permanently lock cache!)
+    const enNonFemale = voices.find(
+        (v) => v.lang.toLowerCase().startsWith("en") && !isFemaleVoice(v)
+    );
+    if (enNonFemale) {
+        return { voice: enNonFemale, confirmedMale: false };
+    }
+
+    // 6. Last-resort English voice — caller drops pitch sharply for deep masculine register
     const firstEn = voices.find((v) => v.lang.toLowerCase().startsWith("en")) || null;
-    cachedVoice = firstEn;
-    return firstEn;
+    return { voice: firstEn, confirmedMale: false };
 }
 
 if (typeof window !== "undefined" && "speechSynthesis" in window) {
     window.speechSynthesis.addEventListener?.("voiceschanged", () => {
-        cachedVoice = null;
+        cachedConfirmedMale = null;
         pickJarvisVoice();
     });
 }
 
+function clearPendingWait(): void {
+    if (pendingWaitTimer) {
+        clearTimeout(pendingWaitTimer);
+        pendingWaitTimer = null;
+    }
+    if (pendingVoicesHandler && typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.removeEventListener?.("voiceschanged", pendingVoicesHandler);
+        pendingVoicesHandler = null;
+    }
+}
+
 export function stopNimoVoice(): void {
+    clearPendingWait();
     try {
         window.speechSynthesis?.cancel();
     } catch {
         // ignore
+    }
+}
+
+function fireUtterance(
+    cleaned: string,
+    callbacks?: { onEnd?: () => void; onError?: () => void }
+): boolean {
+    try {
+        window.speechSynthesis.cancel();
+        const picked: PickedVoice = cachedConfirmedMale
+            ? { voice: cachedConfirmedMale, confirmedMale: true }
+            : pickJarvisVoice();
+
+        const utter = new SpeechSynthesisUtterance(cleaned);
+        if (picked.voice) {
+            utter.voice = picked.voice;
+            utter.lang = picked.voice.lang;
+        } else {
+            utter.lang = "en-GB";
+        }
+
+        // Deep, calm, composed JARVIS baritone — drop lower if OS lacked a confirmed male voice!
+        const isKnownFemale = picked.voice ? isFemaleVoice(picked.voice) : false;
+        if (picked.confirmedMale && !isKnownFemale) {
+            utter.pitch = 0.78;
+            utter.rate = 0.94;
+        } else {
+            utter.pitch = 0.62;
+            utter.rate = 0.91;
+        }
+        utter.volume = 1;
+        utter.onend = () => callbacks?.onEnd?.();
+        utter.onerror = () => callbacks?.onError?.();
+        window.speechSynthesis.speak(utter);
+        return true;
+    } catch {
+        callbacks?.onError?.();
+        return false;
     }
 }
 
@@ -130,26 +296,23 @@ export function speakAsNimo(
         .trim();
     if (!cleaned) return false;
 
-    try {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(cleaned);
-        const voice = cachedVoice || pickJarvisVoice();
-        if (voice) {
-            utter.voice = voice;
-            utter.lang = voice.lang;
-        } else {
-            utter.lang = "en-GB";
-        }
-        // Refined calm JARVIS-like male cadence (deeper pitch, crisp measured pace)
-        utter.pitch = 0.86;
-        utter.rate = 0.96;
-        utter.volume = 1;
-        utter.onend = () => callbacks?.onEnd?.();
-        utter.onerror = () => callbacks?.onError?.();
-        window.speechSynthesis.speak(utter);
+    clearPendingWait();
+
+    // Wait briefly if Chrome hasn't loaded OS voices yet so the FIRST line never defaults female!
+    const voicesNow = window.speechSynthesis.getVoices();
+    if (!voicesNow || voicesNow.length === 0) {
+        let spoken = false;
+        const go = () => {
+            if (spoken) return;
+            spoken = true;
+            clearPendingWait();
+            fireUtterance(cleaned, callbacks);
+        };
+        pendingVoicesHandler = go;
+        window.speechSynthesis.addEventListener?.("voiceschanged", go);
+        pendingWaitTimer = setTimeout(go, 420);
         return true;
-    } catch {
-        callbacks?.onError?.();
-        return false;
     }
+
+    return fireUtterance(cleaned, callbacks);
 }

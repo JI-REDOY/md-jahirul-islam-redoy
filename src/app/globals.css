@@ -677,13 +677,85 @@ html.intro-seen .intro-loader-root {
   transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+@keyframes hanging-pass-breeze {
+  0% {
+    transform: rotateZ(-1.6deg);
+  }
+  28% {
+    transform: rotateZ(2.3deg);
+  }
+  52% {
+    transform: rotateZ(-0.9deg);
+  }
+  78% {
+    transform: rotateZ(1.9deg);
+  }
+  100% {
+    transform: rotateZ(-1.6deg);
+  }
+}
+
+@keyframes hanging-pass-slide-from-left {
+  0% {
+    opacity: 0;
+    transform: translate3d(-64px, 0, 0) rotateZ(12deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(5px, 0, 0) rotateZ(-3.2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateZ(0deg);
+  }
+}
+
+@keyframes hanging-pass-slide-from-right {
+  0% {
+    opacity: 0;
+    transform: translate3d(64px, 0, 0) rotateZ(-12deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(-5px, 0, 0) rotateZ(3.2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateZ(0deg);
+  }
+}
+
+.hanging-pass-enter-left {
+  transform-origin: 50% 6px;
+  animation: hanging-pass-slide-from-left 680ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
+}
+
+.hanging-pass-enter-right {
+  transform-origin: 50% 6px;
+  animation: hanging-pass-slide-from-right 680ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
+}
+
+.hanging-pass-breeze {
+  transform-origin: 50% 6px;
+  animation-name: hanging-pass-breeze;
+  animation-timing-function: cubic-bezier(0.42, 0, 0.58, 1);
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .live-chat-jelly-btn,
   .live-chat-sweep-bar,
   .nimo-jelly,
   .nimo-blink,
-  .nimo-peek-breathe {
+  .nimo-peek-breathe,
+  .hanging-pass-breeze,
+  .hanging-pass-enter-left,
+  .hanging-pass-enter-right {
     animation: none !important;
+  }
+  .hanging-pass {
+    transition: none !important;
   }
 }
 
