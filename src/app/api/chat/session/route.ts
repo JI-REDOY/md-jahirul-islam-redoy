@@ -8,6 +8,7 @@ import {
     checkChatRateLimit,
     createThreadCredentials,
     ensureChatIndexes,
+    getIpClearedAt,
     mergeDuplicateEmailThreads,
     messagePreviewText,
     normalizeChatEmail,
@@ -78,38 +79,58 @@ export async function POST(req: NextRequest) {
             ? authorizeVisitorToken(headerToken, existing)
             : { ok: false as const };
 
+        const previousActiveIp =
+            typeof existing.ip === "string" && existing.ip.trim() ? existing.ip.trim() : "";
+        const isDifferentFromActiveIp = Boolean(previousActiveIp && previousActiveIp !== ip);
+        const isSameAsActiveIp = Boolean(previousActiveIp && previousActiveIp === ip);
+
+        // Admin-only IP switch notice inserted 1ms before the new message so sort order stays guaranteed
+        if (isDifferentFromActiveIp) {
+            await db.collection(COLLECTIONS.chatMessages).insertOne({
+                threadId,
+                sender: "system" as const,
+                kind: "ip_switch",
+                prevIp: previousActiveIp,
+                newIp: ip,
+                text: `New IP active: ${ip} (previous: ${previousActiveIp})`,
+                createdAt: new Date(now.getTime() - 1),
+            });
+        }
+
         const msgDoc = {
             threadId,
             sender: "visitor" as const,
+            senderIp: ip,
             text: message,
             createdAt: now,
         };
         const msgRes = await db.collection(COLLECTIONS.chatMessages).insertOne(msgDoc);
 
-        let tokenToReturn = headerToken;
-        const nextIpHistory = buildIpHistoryList(
+        const seedHistory = buildIpHistoryList(
             existing.ipHistory,
-            { ip, ua, lastSeenAt: now }
-        );
-        // Ensure legacy single-IP threads retain their previous IP as dimmed history!
-        const mergedIpHistory =
-            typeof existing.ip === "string" && existing.ip.trim()
-                ? buildIpHistoryList(nextIpHistory, {
-                      ip: existing.ip,
+            previousActiveIp
+                ? {
+                      ip: previousActiveIp,
                       ua: typeof existing.ua === "string" ? existing.ua : undefined,
                       lastSeenAt:
                           existing.updatedAt instanceof Date
                               ? existing.updatedAt
                               : String(existing.updatedAt || existing.createdAt || ""),
-                  })
-                : nextIpHistory;
-        // Put the brand-new sender IP first as active (in case timestamps tie)
-        const orderedIpHistory = buildIpHistoryList(mergedIpHistory, {
+                  }
+                : undefined
+        );
+        const orderedIpHistory = buildIpHistoryList(seedHistory, {
             ip,
             ua,
             lastSeenAt: now,
         });
 
+        // Public visibility rule:
+        // - Same IP as active IP (or matching valid token from same IP) => sees their own previous messages & admin replies.
+        // - Different IP => sees ONLY new messages starting from `now`, while Admin still sees everything in this same thread!
+        const shouldShowPrevious = isSameAsActiveIp || (authCheck.ok && !isDifferentFromActiveIp);
+
+        let tokenToReturn = headerToken;
         const updateSet: Record<string, unknown> = {
             name,
             email: normalizedEmail,
@@ -128,16 +149,20 @@ export async function POST(req: NextRequest) {
             $inc: { unreadByAdmin: 1 },
         };
 
-        if (!authCheck.ok) {
-            // Same email entered from a new tab/device or after clicking New:
-            // keep routing into the SAME admin thread, while protecting old history with `since: now`.
+        if (isDifferentFromActiveIp || !authCheck.ok) {
             const { rawToken, tokenHash } = createThreadCredentials();
             tokenToReturn = rawToken;
-            const entry: VisitorTokenEntry = { hash: tokenHash, since: now };
+            // For same IP restore, keep `since: null` only if they have NO prior IP-switch separation;
+            // otherwise compute the start of this IP's visible history via senderIp filter below!
+            const entry: VisitorTokenEntry = {
+                hash: tokenHash,
+                since: isDifferentFromActiveIp ? now : null,
+                ip,
+            };
             updateOps.$push = {
                 visitorTokens: {
                     $each: [entry],
-                    $slice: -10,
+                    $slice: -12,
                 },
             };
         }
@@ -152,31 +177,55 @@ export async function POST(req: NextRequest) {
         };
 
         let messagesToReturn = [toMessageDTO({ ...msgDoc, _id: msgRes.insertedId })];
-        if (authCheck.ok) {
-            const histQuery: Record<string, unknown> = { threadId };
-            if (authCheck.since) {
-                histQuery.createdAt = { $gte: authCheck.since };
-            }
-            const docs = await db
+        if (shouldShowPrevious) {
+            const clearedAt = getIpClearedAt(existing, ip);
+            const docs = (await db
                 .collection(COLLECTIONS.chatMessages)
-                .find(histQuery)
+                .find({
+                    threadId,
+                    sender: { $in: ["visitor", "admin"] },
+                    deletedByVisitor: { $ne: true },
+                    $or: [
+                        { sender: "admin" },
+                        { senderIp: ip },
+                        { senderIp: { $exists: false } },
+                    ],
+                })
                 .sort({ createdAt: -1 })
                 .limit(120)
-                .toArray();
+                .toArray()) as Array<Record<string, unknown>>;
             docs.reverse();
-            messagesToReturn = docs.map((d) => toMessageDTO(d as Record<string, unknown>));
+
+            // Respect BOTH IP clear cutoff (if this IP previously deleted its side) & secondary token `since`
+            const authSince =
+                authCheck.ok && authCheck.since && !isSameAsActiveIp ? authCheck.since : null;
+            const cutoff =
+                clearedAt && authSince
+                    ? clearedAt > authSince
+                        ? clearedAt
+                        : authSince
+                    : clearedAt || authSince;
+            const filtered = cutoff
+                ? docs.filter((d) => {
+                      const dt = d.createdAt instanceof Date ? d.createdAt : new Date(String(d.createdAt));
+                      return dt > cutoff;
+                  })
+                : docs;
+            messagesToReturn = filtered.map((d) => toMessageDTO(d));
         }
 
         void sendLiveChatAlert({
             name,
             email: normalizedEmail,
-            text: message,
+            text: isDifferentFromActiveIp ? `[New IP: ${ip}] ${message}` : message,
             isNew: false,
         }).catch(() => {});
 
         return NextResponse.json({
             ok: true,
             reused: true,
+            restored: shouldShowPrevious && messagesToReturn.length > 1,
+            ipSwitched: isDifferentFromActiveIp,
             threadId,
             token: tokenToReturn,
             thread: toThreadDTO(updatedThreadDoc, false),
@@ -190,7 +239,8 @@ export async function POST(req: NextRequest) {
     const threadDoc = {
         threadId,
         visitorTokenHash: tokenHash,
-        visitorTokens: [{ hash: tokenHash, since: null }] as VisitorTokenEntry[],
+        primaryIp: ip,
+        visitorTokens: [{ hash: tokenHash, since: null, ip }] as VisitorTokenEntry[],
         name,
         email: normalizedEmail,
         status: "open" as const,
@@ -208,6 +258,7 @@ export async function POST(req: NextRequest) {
     const msgDoc = {
         threadId,
         sender: "visitor" as const,
+        senderIp: ip,
         text: message,
         createdAt: now,
     };

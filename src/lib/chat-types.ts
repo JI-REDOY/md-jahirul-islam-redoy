@@ -24,11 +24,16 @@ export interface PublicChatThread {
 export interface ChatMessageDTO {
     id: string;
     threadId: string;
-    sender: "visitor" | "admin";
+    sender: "visitor" | "admin" | "system";
     text: string;
     imageUrl?: string;
     imageWidth?: number;
     imageHeight?: number;
+    prevIp?: string;
+    newIp?: string;
+    kind?: string;
+    deletedByVisitor?: boolean;
+    deletedByVisitorAt?: string;
     createdAt: string;
 }
 

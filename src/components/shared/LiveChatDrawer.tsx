@@ -632,7 +632,7 @@ export default function LiveChatDrawer() {
             setPendingImg(null);
             setConfirmDelete(false);
             setShowJumpLatest(false);
-            setNotice("Chat permanently deleted.");
+            setNotice("Chat cleared from your device.");
         } catch {
             setError("Network error — could not delete chat.");
         } finally {
@@ -909,10 +909,12 @@ export default function LiveChatDrawer() {
                                             Loading conversation...
                                         </p>
                                     ) : (
-                                        messages.map((m, idx) => {
+                                        messages
+                                            .filter((m) => m.sender !== "system")
+                                            .map((m, idx, arr) => {
                                             const isVisitor = m.sender === "visitor";
-                                            const prev = messages[idx - 1];
-                                            const next = messages[idx + 1];
+                                            const prev = arr[idx - 1];
+                                            const next = arr[idx + 1];
                                             const samePrev = prev?.sender === m.sender;
                                             const sameNext = next?.sender === m.sender;
                                             const gapPrevMin = prev

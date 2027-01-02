@@ -68,6 +68,7 @@ export default function AdminLiveChatTab({
     const vv = useVisualViewport(1024, Boolean(selectedId));
 
     const lastCursorRef = useRef("");
+    const seenDeleteEventsRef = useRef<Set<string>>(new Set());
     const activeThreadIdRef = useRef<string | null>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -262,10 +263,45 @@ export default function AdminLiveChatTab({
                 }
                 const incoming = Array.isArray(data.messages) ? data.messages : [];
                 if (fullReload) {
+                    for (const m of incoming) {
+                        if (m.sender === "system" && m.kind === "visitor_deleted") {
+                            seenDeleteEventsRef.current.add(m.id);
+                        }
+                    }
                     pendingScrollRef.current = "instant";
                     setMessages(incoming);
                     lastCursorRef.current = incoming[incoming.length - 1]?.createdAt || "";
                 } else if (incoming.length > 0) {
+                    // Only reload once per brand-new delete event (avoid infinite loop with $gte cursor!)
+                    const unseenDelete = incoming.find(
+                        (m) =>
+                            m.sender === "system" &&
+                            m.kind === "visitor_deleted" &&
+                            !seenDeleteEventsRef.current.has(m.id)
+                    );
+                    if (unseenDelete) {
+                        seenDeleteEventsRef.current.add(unseenDelete.id);
+                        const fullRes = await fetch(
+                            `/api/admin/chat/threads/${encodeURIComponent(threadId)}?read=1`,
+                            { cache: "no-store" }
+                        );
+                        if (fullRes.ok && activeThreadIdRef.current === threadId) {
+                            const fullData = (await fullRes.json()) as {
+                                messages?: ChatMessageDTO[];
+                            };
+                            const fullList = Array.isArray(fullData.messages)
+                                ? fullData.messages
+                                : [];
+                            for (const m of fullList) {
+                                if (m.sender === "system" && m.kind === "visitor_deleted") {
+                                    seenDeleteEventsRef.current.add(m.id);
+                                }
+                            }
+                            setMessages(fullList);
+                            lastCursorRef.current = fullList[fullList.length - 1]?.createdAt || "";
+                        }
+                        return;
+                    }
                     setMessages((prev) => {
                         const seen = new Set(prev.map((m) => m.id));
                         let added = false;
@@ -329,6 +365,7 @@ export default function AdminLiveChatTab({
         (id: string | null) => {
             voice.stop();
             lastCursorRef.current = "";
+            seenDeleteEventsRef.current.clear();
             nearBottomRef.current = true;
             pendingScrollRef.current = id ? "instant" : null;
             setShowJumpLatest(false);
@@ -975,6 +1012,52 @@ export default function AdminLiveChatTab({
                                         </p>
                                     ) : (
                                         messages.map((m, idx) => {
+                                            const stamp = formatChatTime(m.createdAt);
+                                            if (m.sender === "system") {
+                                                const isDeleteEvent = m.kind === "visitor_deleted";
+                                                return (
+                                                    <div
+                                                        key={m.id}
+                                                        className="my-3 flex items-center justify-center gap-2"
+                                                    >
+                                                        <span className="h-px flex-1 bg-[var(--border-color)]/70" />
+                                                        <span
+                                                            className={`inline-flex max-w-[92%] shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 font-mono-code text-[10px] font-semibold ${
+                                                                isDeleteEvent
+                                                                    ? "border-rose-400/40 bg-rose-500/10 text-rose-300"
+                                                                    : "border-emerald-400/45 bg-emerald-500/10 text-emerald-300 shadow-[0_0_12px_-6px_rgba(52,211,153,0.75)]"
+                                                            }`}
+                                                        >
+                                                            <span
+                                                                aria-hidden="true"
+                                                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                                                    isDeleteEvent ? "bg-rose-400" : "bg-emerald-400"
+                                                                }`}
+                                                            />
+                                                            <span className="truncate">
+                                                                {isDeleteEvent ? (
+                                                                    <>
+                                                                        Deleted by visitor
+                                                                        {m.prevIp ? ` · IP: ${m.prevIp}` : ""}
+                                                                    </>
+                                                                ) : m.newIp ? (
+                                                                    <>
+                                                                        New IP: <strong>{m.newIp}</strong>
+                                                                        {m.prevIp ? ` (from ${m.prevIp})` : ""}
+                                                                    </>
+                                                                ) : (
+                                                                    m.text
+                                                                )}
+                                                            </span>
+                                                            <span className="shrink-0 text-[9px] opacity-70">
+                                                                · {stamp.time}
+                                                            </span>
+                                                        </span>
+                                                        <span className="h-px flex-1 bg-[var(--border-color)]/70" />
+                                                    </div>
+                                                );
+                                            }
+                                            const isDeleted = Boolean(m.deletedByVisitor);
                                             const isAdmin = m.sender === "admin";
                                             const prev = messages[idx - 1];
                                             const next = messages[idx + 1];
@@ -989,7 +1072,6 @@ export default function AdminLiveChatTab({
                                             const isGroupStart = !samePrev || gapPrevMin > 5;
                                             const isGroupEnd = !sameNext || gapNextMin > 5;
                                             const emojiBig = !m.imageUrl && isEmojiOnly(m.text);
-                                            const stamp = formatChatTime(m.createdAt);
 
                                             return (
                                                 <div
@@ -1010,12 +1092,18 @@ export default function AdminLiveChatTab({
                                                         )}
 
                                                         <div
-                                                            className={`overflow-hidden ${
+                                                            className={`overflow-hidden transition-opacity ${
+                                                                isDeleted ? "opacity-45" : ""
+                                                            } ${
                                                                 emojiBig
                                                                     ? "px-1 py-0.5 text-[28px] leading-tight"
                                                                     : m.imageUrl && !m.text
-                                                                      ? "rounded-[18px] p-1"
+                                                                      ? `rounded-[18px] p-1 ${isDeleted ? "border border-dashed border-rose-400/45" : ""}`
                                                                       : `rounded-[18px] px-3.5 py-2 text-[14px] leading-[1.42] ${
+                                                                            isDeleted
+                                                                                ? "border border-dashed border-rose-400/45"
+                                                                                : ""
+                                                                        } ${
                                                                             isAdmin
                                                                                 ? isGroupEnd
                                                                                     ? "rounded-br-[5px]"
@@ -1058,25 +1146,36 @@ export default function AdminLiveChatTab({
                                                                                 jumpToBottom("instant");
                                                                             }
                                                                         }}
-                                                                        className="max-h-60 w-full max-w-[260px] rounded-2xl object-cover"
+                                                                        className={`max-h-60 w-full max-w-[260px] rounded-2xl object-cover ${
+                                                                            isDeleted ? "grayscale-[45%]" : ""
+                                                                        }`}
                                                                     />
                                                                 </button>
                                                             )}
                                                             {m.text && (
-                                                                <p className="whitespace-pre-wrap break-words">
+                                                                <p className={`whitespace-pre-wrap break-words ${isDeleted ? "italic line-through decoration-rose-400/50" : ""}`}>
                                                                     {m.text}
                                                                 </p>
                                                             )}
                                                         </div>
                                                     </div>
 
-                                                    {isGroupEnd && (
+                                                    {(isGroupEnd || isDeleted) && (
                                                         <span
-                                                            className={`mt-1 text-[10px] text-[var(--text-muted)] ${
+                                                            className={`mt-1 flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] ${
                                                                 isAdmin ? "pr-1" : "pl-9"
                                                             }`}
                                                         >
-                                                            {stamp.shortDate} · {stamp.time}
+                                                            {isDeleted && (
+                                                                <span className="font-mono-code text-[8.5px] font-semibold uppercase tracking-[0.06em] text-rose-400/85">
+                                                                    Deleted by visitor
+                                                                </span>
+                                                            )}
+                                                            {isGroupEnd && (
+                                                                <span>
+                                                                    {stamp.shortDate} · {stamp.time}
+                                                                </span>
+                                                            )}
                                                         </span>
                                                     )}
                                                 </div>

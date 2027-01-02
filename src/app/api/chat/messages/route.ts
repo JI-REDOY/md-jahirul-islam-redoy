@@ -6,12 +6,13 @@ import {
     authorizeVisitorToken,
     buildIpHistoryList,
     checkChatRateLimit,
-    cleanupThreadImages,
     ensureChatIndexes,
     findThreadByIdOrMerged,
+    getIpClearedAt,
     messagePreviewText,
     toMessageDTO,
     toThreadDTO,
+    upsertClearedIpList,
     visitorSendSchema,
 } from "@/lib/live-chat";
 
@@ -41,10 +42,33 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ error: "Unauthorized chat session." }, { status: 401 });
     }
 
+    const { ip } = getClientMeta(req);
     const threadId = String(thread.threadId || reqThreadId);
-    const query: Record<string, unknown> = { threadId };
+    const query: Record<string, unknown> = {
+        threadId,
+        // Never leak admin-only system notices (like IP switch / delete events) or soft-deleted msgs to public!
+        sender: { $in: ["visitor", "admin"] },
+        deletedByVisitor: { $ne: true },
+    };
 
+    // If token is bound to a specific IP, isolate visitor messages to that IP only
+    const scopedIp = authCheck.ip || ip;
+    const hasDifferentTokenIp = Boolean(authCheck.ip && authCheck.ip !== ip);
+    if (hasDifferentTokenIp) {
+        query.$or = [{ sender: "admin" }, { senderIp: ip }];
+    } else if (scopedIp) {
+        query.$or = [
+            { sender: "admin" },
+            { senderIp: scopedIp },
+            { senderIp: { $exists: false } },
+        ];
+    }
+
+    const clearedAt = getIpClearedAt(thread, ip);
     let minDate: Date | null = authCheck.since ?? null;
+    if (clearedAt) {
+        minDate = minDate && minDate > clearedAt ? minDate : clearedAt;
+    }
     if (afterRaw) {
         const afterDate = new Date(afterRaw);
         if (!Number.isNaN(afterDate.getTime())) {
@@ -52,8 +76,10 @@ export async function GET(req: NextRequest) {
         }
     }
     if (minDate) {
-        // Use $gte + client ID dedup so two messages arriving in the same millisecond are never dropped
-        query.createdAt = { $gte: minDate };
+        // Strictly after clearedAt so cleared messages never reappear on public poll
+        query.createdAt = clearedAt && minDate.getTime() === clearedAt.getTime()
+            ? { $gt: minDate }
+            : { $gte: minDate };
     }
 
     let docs;
@@ -65,7 +91,6 @@ export async function GET(req: NextRequest) {
             .limit(120)
             .toArray();
     } else {
-        // Full reload: always fetch the NEWEST 120 messages and reverse to chronological order
         docs = await db
             .collection(COLLECTIONS.chatMessages)
             .find(query)
@@ -140,9 +165,27 @@ export async function POST(req: NextRequest) {
 
     const threadId = String(thread.threadId || reqThreadId);
     const now = new Date();
+    const previousActiveIp =
+        typeof thread.ip === "string" && thread.ip.trim() ? thread.ip.trim() : "";
+    const isIpSwitch = Boolean(previousActiveIp && previousActiveIp !== ip);
+
+    // If visitor switched network/IP mid-conversation, drop an Admin-only system marker right above the new msg
+    if (isIpSwitch) {
+        await db.collection(COLLECTIONS.chatMessages).insertOne({
+            threadId,
+            sender: "system" as const,
+            kind: "ip_switch",
+            prevIp: previousActiveIp,
+            newIp: ip,
+            text: `New IP active: ${ip} (previous: ${previousActiveIp})`,
+            createdAt: new Date(now.getTime() - 1),
+        });
+    }
+
     const msgDoc: Record<string, unknown> = {
         threadId,
         sender: "visitor" as const,
+        senderIp: ip,
         text: text.trim(),
         createdAt: now,
     };
@@ -153,12 +196,11 @@ export async function POST(req: NextRequest) {
     }
 
     const insertRes = await db.collection(COLLECTIONS.chatMessages).insertOne(msgDoc);
-    // Keep track of every unique IP sending under this email (index 0 = active latest IP)
     const seedHistory = buildIpHistoryList(
         thread.ipHistory,
-        typeof thread.ip === "string" && thread.ip.trim()
+        previousActiveIp
             ? {
-                  ip: thread.ip,
+                  ip: previousActiveIp,
                   ua: typeof thread.ua === "string" ? thread.ua : undefined,
                   lastSeenAt:
                       thread.updatedAt instanceof Date
@@ -189,7 +231,7 @@ export async function POST(req: NextRequest) {
     void sendLiveChatAlert({
         name: String(thread.name || "Visitor"),
         email: String(thread.email || ""),
-        text,
+        text: isIpSwitch ? `[New IP: ${ip}] ${text}` : text,
         imageUrl,
         isNew: false,
     }).catch(() => {});
@@ -198,6 +240,7 @@ export async function POST(req: NextRequest) {
         ok: true,
         threadId,
         status: "open",
+        ipSwitched: isIpSwitch,
         message: toMessageDTO({ ...msgDoc, _id: insertRes.insertedId }),
     });
 }
@@ -229,11 +272,62 @@ export async function DELETE(req: NextRequest) {
     }
 
     const threadId = String(thread.threadId || reqThreadId);
-    await cleanupThreadImages(db, threadId);
-    await Promise.all([
-        db.collection(COLLECTIONS.chatMessages).deleteMany({ threadId }),
-        db.collection(COLLECTIONS.chatThreads).deleteOne({ threadId }),
-    ]);
+    const { ip } = getClientMeta(req);
+    const now = new Date();
 
-    return NextResponse.json({ ok: true, deleted: true });
+    // SOFT-DELETE ONLY THIS VISITOR IP'S MESSAGES — NEVER wipe the thread, other IPs, or Admin's copy!
+    const legacyIpOwner =
+        typeof thread.primaryIp === "string" && thread.primaryIp.trim()
+            ? thread.primaryIp.trim()
+            : typeof thread.ip === "string" && thread.ip.trim()
+              ? thread.ip.trim()
+              : "";
+    const visitorMsgFilter: Record<string, unknown> =
+        legacyIpOwner === ip
+            ? {
+                  threadId,
+                  sender: "visitor",
+                  deletedByVisitor: { $ne: true },
+                  $or: [{ senderIp: ip }, { senderIp: { $exists: false } }],
+              }
+            : {
+                  threadId,
+                  sender: "visitor",
+                  senderIp: ip,
+                  deletedByVisitor: { $ne: true },
+              };
+
+    const softRes = await db.collection(COLLECTIONS.chatMessages).updateMany(visitorMsgFilter, {
+        $set: {
+            deletedByVisitor: true,
+            deletedByVisitorAt: now,
+        },
+    });
+
+    // Drop an Admin-only system marker so Redoy sees immediately which IP deleted their side
+    await db.collection(COLLECTIONS.chatMessages).insertOne({
+        threadId,
+        sender: "system" as const,
+        kind: "visitor_deleted",
+        prevIp: ip,
+        text: `Visitor deleted their chat (IP: ${ip})`,
+        createdAt: now,
+    });
+
+    // Record clearedAt cutoff for THIS IP only (other IPs stay 100% untouched!)
+    const nextClearedIps = upsertClearedIpList(thread.visitorClearedIps, ip, now);
+    await db.collection(COLLECTIONS.chatThreads).updateOne(
+        { threadId },
+        {
+            $set: {
+                visitorClearedIps: nextClearedIps,
+            },
+        }
+    );
+
+    return NextResponse.json({
+        ok: true,
+        deleted: true,
+        softDeletedCount: softRes.modifiedCount,
+    });
 }

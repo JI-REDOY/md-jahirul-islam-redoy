@@ -30,17 +30,52 @@ export interface PublicChatThread {
 export interface ChatMessageDTO {
     id: string;
     threadId: string;
-    sender: "visitor" | "admin";
+    sender: "visitor" | "admin" | "system";
     text: string;
     imageUrl?: string;
     imageWidth?: number;
     imageHeight?: number;
+    prevIp?: string;
+    newIp?: string;
+    kind?: string;
+    deletedByVisitor?: boolean;
+    deletedByVisitorAt?: string;
     createdAt: string;
+}
+
+export interface ClearedIpEntry {
+    ip: string;
+    clearedAt: Date | string;
+}
+
+export function getIpClearedAt(thread: Record<string, unknown>, ip: string): Date | null {
+    if (!ip || !Array.isArray(thread.visitorClearedIps)) return null;
+    for (const item of thread.visitorClearedIps as ClearedIpEntry[]) {
+        if (item && item.ip === ip && item.clearedAt) {
+            const d = item.clearedAt instanceof Date ? item.clearedAt : new Date(String(item.clearedAt));
+            if (!Number.isNaN(d.getTime())) return d;
+        }
+    }
+    return null;
+}
+
+export function upsertClearedIpList(existing: unknown, ip: string, clearedAt: Date): ClearedIpEntry[] {
+    const map = new Map<string, ClearedIpEntry>();
+    if (Array.isArray(existing)) {
+        for (const item of existing as ClearedIpEntry[]) {
+            if (item && typeof item.ip === "string" && item.ip.trim()) {
+                map.set(item.ip.trim(), item);
+            }
+        }
+    }
+    map.set(ip.trim(), { ip: ip.trim(), clearedAt });
+    return Array.from(map.values()).slice(-25);
 }
 
 export interface VisitorTokenEntry {
     hash: string;
     since?: Date | string | null;
+    ip?: string;
 }
 
 const safeChatImageUrl = z
@@ -216,13 +251,16 @@ export function verifyVisitorToken(rawToken: string, storedHash: string): boolea
 export function authorizeVisitorToken(
     rawToken: string,
     thread: Record<string, unknown>
-): { ok: true; since?: Date } | { ok: false } {
+): { ok: true; since?: Date; ip?: string } | { ok: false } {
     if (!rawToken) return { ok: false };
     const candidate = hashVisitorToken(rawToken);
 
     const primaryHash = typeof thread.visitorTokenHash === "string" ? thread.visitorTokenHash : "";
     if (primaryHash && hashesMatch(candidate, primaryHash)) {
-        return { ok: true };
+        return {
+            ok: true,
+            ip: typeof thread.primaryIp === "string" ? thread.primaryIp : undefined,
+        };
     }
 
     const legacyHashes = Array.isArray(thread.visitorTokenHashes)
@@ -239,9 +277,10 @@ export function authorizeVisitorToken(
         : [];
     for (const entry of entries) {
         if (entry && typeof entry.hash === "string" && hashesMatch(candidate, entry.hash)) {
-            if (!entry.since) return { ok: true };
+            const entryIp = typeof entry.ip === "string" && entry.ip.trim() ? entry.ip.trim() : undefined;
+            if (!entry.since) return { ok: true, ip: entryIp };
             const d = entry.since instanceof Date ? entry.since : new Date(String(entry.since));
-            return Number.isNaN(d.getTime()) ? { ok: true } : { ok: true, since: d };
+            return Number.isNaN(d.getTime()) ? { ok: true, ip: entryIp } : { ok: true, since: d, ip: entryIp };
         }
     }
 
@@ -342,8 +381,20 @@ export async function mergeDuplicateEmailThreads(db: Db): Promise<void> {
                 const tokenEntries: VisitorTokenEntry[] = [];
                 const seenEntryHashes = new Set<string>();
                 let combinedIps: StoredIpEntry[] = [];
+                const combinedCleared = new Map<string, ClearedIpEntry>();
 
                 const collectFrom = (d: Record<string, unknown>) => {
+                    if (Array.isArray(d.visitorClearedIps)) {
+                        for (const c of d.visitorClearedIps as ClearedIpEntry[]) {
+                            if (!c || typeof c.ip !== "string" || !c.ip.trim()) continue;
+                            const dt = c.clearedAt instanceof Date ? c.clearedAt : new Date(String(c.clearedAt));
+                            const prev = combinedCleared.get(c.ip);
+                            const prevDt = prev ? (prev.clearedAt instanceof Date ? prev.clearedAt : new Date(String(prev.clearedAt))) : null;
+                            if (!prevDt || dt > prevDt) {
+                                combinedCleared.set(c.ip, { ip: c.ip.trim(), clearedAt: dt });
+                            }
+                        }
+                    }
                     combinedIps = buildIpHistoryList(
                         [...combinedIps, ...(Array.isArray(d.ipHistory) ? d.ipHistory : [])],
                         typeof d.ip === "string" && d.ip.trim()
@@ -390,13 +441,13 @@ export async function mergeDuplicateEmailThreads(db: Db): Promise<void> {
                 const [latestMsg, earliestMsg] = await Promise.all([
                     db
                         .collection(COLLECTIONS.chatMessages)
-                        .find({ threadId: primaryId })
+                        .find({ threadId: primaryId, sender: { $in: ["visitor", "admin"] } })
                         .sort({ createdAt: -1 })
                         .limit(1)
                         .next(),
                     db
                         .collection(COLLECTIONS.chatMessages)
-                        .find({ threadId: primaryId })
+                        .find({ threadId: primaryId, sender: { $in: ["visitor", "admin"] } })
                         .sort({ createdAt: 1 })
                         .limit(1)
                         .next(),
@@ -453,6 +504,9 @@ export async function mergeDuplicateEmailThreads(db: Db): Promise<void> {
                             visitorTokenHashes: Array.from(tokenHashSet).slice(-10),
                             visitorTokens: tokenEntries.slice(-10),
                             mergedFromThreadIds: Array.from(mergedIdsSet).slice(-20),
+                            ...(combinedCleared.size > 0
+                                ? { visitorClearedIps: Array.from(combinedCleared.values()).slice(-25) }
+                                : {}),
                             ...(combinedIps.length > 0
                                 ? {
                                       ip: combinedIps[0].ip,
@@ -531,16 +585,35 @@ export function toThreadDTO(
 }
 
 export function toMessageDTO(doc: Record<string, unknown>): ChatMessageDTO {
+    const sender =
+        doc.sender === "admin"
+            ? "admin"
+            : doc.sender === "system"
+              ? "system"
+              : "visitor";
     const dto: ChatMessageDTO = {
         id: String(doc._id || ""),
         threadId: String(doc.threadId || ""),
-        sender: doc.sender === "admin" ? "admin" : "visitor",
+        sender,
         text: String(doc.text || ""),
         createdAt:
             doc.createdAt instanceof Date
                 ? doc.createdAt.toISOString()
                 : String(doc.createdAt || new Date().toISOString()),
     };
+    if (sender === "system") {
+        if (typeof doc.kind === "string" && doc.kind) dto.kind = doc.kind;
+        if (typeof doc.prevIp === "string" && doc.prevIp) dto.prevIp = doc.prevIp;
+        if (typeof doc.newIp === "string" && doc.newIp) dto.newIp = doc.newIp;
+    }
+    if (doc.deletedByVisitor) {
+        dto.deletedByVisitor = true;
+        if (doc.deletedByVisitorAt instanceof Date) {
+            dto.deletedByVisitorAt = doc.deletedByVisitorAt.toISOString();
+        } else if (typeof doc.deletedByVisitorAt === "string") {
+            dto.deletedByVisitorAt = doc.deletedByVisitorAt;
+        }
+    }
     if (typeof doc.imageUrl === "string" && doc.imageUrl) {
         dto.imageUrl = doc.imageUrl;
         if (typeof doc.imageWidth === "number") dto.imageWidth = doc.imageWidth;
