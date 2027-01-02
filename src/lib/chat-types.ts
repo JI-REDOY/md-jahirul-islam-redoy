@@ -1,3 +1,9 @@
+export interface ChatIpEntry {
+    ip: string;
+    ua?: string;
+    lastSeenAt: string;
+}
+
 export interface PublicChatThread {
     threadId: string;
     name: string;
@@ -10,6 +16,7 @@ export interface PublicChatThread {
     unreadByVisitor: number;
     ip?: string;
     ua?: string;
+    ipHistory?: ChatIpEntry[];
     createdAt: string;
     updatedAt: string;
 }

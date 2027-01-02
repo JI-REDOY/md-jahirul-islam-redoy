@@ -10,6 +10,7 @@ import {
     OPEN_LIVE_CHAT_EVENT,
 } from "@/lib/chat-types";
 import { useVoiceTyping } from "@/lib/useVoiceTyping";
+import { useVisualViewport } from "@/lib/useVisualViewport";
 import ChatLightbox from "./ChatLightbox";
 
 const STORAGE_KEY = "jiredoy-live-chat-session-v1";
@@ -22,7 +23,21 @@ interface SavedSession {
     email: string;
 }
 
+interface PendingImage {
+    file: File;
+    previewUrl: string;
+    name: string;
+}
+
 type EmailTokenVault = Record<string, { threadId: string; token: string }>;
+
+function isEmojiOnly(text: string): boolean {
+    const trimmed = text.trim();
+    if (!trimmed || trimmed.length > 24) return false;
+    // Reject ASCII letters/digits/basic punctuation
+    if (/[a-zA-Z0-9.,!?;:'"()\-_=+@#$%^&*/\\<>]/.test(trimmed)) return false;
+    return /\p{Extended_Pictographic}/u.test(trimmed);
+}
 
 function loadEmailVault(): EmailTokenVault {
     try {
@@ -59,12 +74,6 @@ function removeEmailToken(email: string) {
     } catch {
         // ignore storage quota errors
     }
-}
-
-interface PendingImage {
-    file: File;
-    previewUrl: string;
-    name: string;
 }
 
 function loadSavedSession(): SavedSession | null {
@@ -130,6 +139,8 @@ export default function LiveChatDrawer() {
     const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
     const [showJumpLatest, setShowJumpLatest] = useState(false);
 
+    const vv = useVisualViewport(640, open);
+
     const lastCursorRef = useRef<string>("");
     const activeThreadIdRef = useRef<string | null>(null);
     const hasMessagesRef = useRef(false);
@@ -139,6 +150,7 @@ export default function LiveChatDrawer() {
     const draftRef = useRef("");
     const pollBusyRef = useRef(false);
     const nearBottomRef = useRef(true);
+    const prevVvHeightRef = useRef<number | null>(null);
     const pendingScrollRef = useRef<"instant" | "smooth" | "ifNear" | null>(null);
     const [originOffset, setOriginOffset] = useState<{ x: number; y: number }>({
         x: 0,
@@ -170,37 +182,48 @@ export default function LiveChatDrawer() {
         onError: (msg) => setError(msg),
     });
 
-    const jumpToBottom = useCallback((mode: "instant" | "smooth" = "smooth") => {
+    const jumpToBottom = useCallback((scrollMode: "instant" | "smooth" = "smooth") => {
         const el = scrollRef.current;
         if (!el) return;
         nearBottomRef.current = true;
         setShowJumpLatest(false);
-        if (mode === "instant") {
+        if (scrollMode === "instant") {
             el.scrollTop = el.scrollHeight;
         } else {
             el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
         }
     }, []);
 
+    // Keep latest message pinned smoothly when mobile keyboard opens/resizes viewport
+    useEffect(() => {
+        if (!open || !session || !vv.isNarrow || vv.height === null) return;
+        const prevH = prevVvHeightRef.current;
+        prevVvHeightRef.current = vv.height;
+        if (prevH !== null && prevH !== vv.height && nearBottomRef.current) {
+            const raf = requestAnimationFrame(() => jumpToBottom("instant"));
+            return () => cancelAnimationFrame(raf);
+        }
+    }, [vv.height, vv.isNarrow, open, session, jumpToBottom]);
+
     // Commit-safe auto-scroll after messages mount or drawer opens
     useEffect(() => {
         if (!open || !session) return;
-        const mode = pendingScrollRef.current;
-        if (!mode) return;
+        const scrollMode = pendingScrollRef.current;
+        if (!scrollMode) return;
         const el = scrollRef.current;
         if (!el) return;
         pendingScrollRef.current = null;
 
-        if (mode === "instant") {
+        if (scrollMode === "instant") {
             jumpToBottom("instant");
             const raf = requestAnimationFrame(() => jumpToBottom("instant"));
             return () => cancelAnimationFrame(raf);
         }
-        if (mode === "smooth") {
+        if (scrollMode === "smooth") {
             const raf = requestAnimationFrame(() => jumpToBottom("smooth"));
             return () => cancelAnimationFrame(raf);
         }
-        if (mode === "ifNear") {
+        if (scrollMode === "ifNear") {
             if (nearBottomRef.current) {
                 const raf = requestAnimationFrame(() => jumpToBottom("smooth"));
                 return () => cancelAnimationFrame(raf);
@@ -214,16 +237,18 @@ export default function LiveChatDrawer() {
         const ta = inputRef.current;
         if (!ta) return;
         ta.style.height = "auto";
-        ta.style.height = `${Math.min(112, Math.max(24, ta.scrollHeight))}px`;
+        ta.style.height = `${Math.min(108, Math.max(24, ta.scrollHeight))}px`;
     }, [draft]);
 
     const handleStreamScroll = useCallback(() => {
         const el = scrollRef.current;
         if (!el) return;
         const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-        const near = dist < 140;
-        nearBottomRef.current = near;
-        setShowJumpLatest(!near);
+        // Ignore tiny resize shifts while keyboard animates
+        const near = dist < 120;
+        if (near) nearBottomRef.current = true;
+        else if (dist > 220) nearBottomRef.current = false;
+        setShowJumpLatest(dist > 220);
     }, []);
 
     useEffect(() => {
@@ -231,7 +256,7 @@ export default function LiveChatDrawer() {
             const saved = loadSavedSession();
             if (saved) {
                 setSession(saved);
-                // Mirror existing active session into the email vault so clicking "New" later can still restore it
+                // Mirror existing active session into email vault so clicking "New" later can restore it
                 saveEmailToken(saved.email, saved.threadId, saved.token);
             }
             setHydrated(true);
@@ -262,7 +287,7 @@ export default function LiveChatDrawer() {
         return () => window.removeEventListener(OPEN_LIVE_CHAT_EVENT, onOpen);
     }, []);
 
-    // Lock background scroll cleanly on mobile sheets while chat is open
+    // Lock background scroll cleanly on mobile full-screen Messenger sheet while open
     useEffect(() => {
         if (!open || typeof window === "undefined") return;
         const onKey = (e: KeyboardEvent) => {
@@ -271,10 +296,17 @@ export default function LiveChatDrawer() {
         window.addEventListener("keydown", onKey);
         const isMobile = window.innerWidth < 640;
         const prevOverflow = document.body.style.overflow;
-        if (isMobile) document.body.style.overflow = "hidden";
+        const prevOverscroll = document.body.style.overscrollBehavior;
+        if (isMobile) {
+            document.body.style.overflow = "hidden";
+            document.body.style.overscrollBehavior = "none";
+        }
         return () => {
             window.removeEventListener("keydown", onKey);
-            if (isMobile) document.body.style.overflow = prevOverflow;
+            if (isMobile) {
+                document.body.style.overflow = prevOverflow;
+                document.body.style.overscrollBehavior = prevOverscroll;
+            }
         };
     }, [open, lightboxUrl]);
 
@@ -336,7 +368,6 @@ export default function LiveChatDrawer() {
                     messages?: ChatMessageDTO[];
                 };
                 if (data.thread?.status) setThreadStatus(data.thread.status);
-                // Sync canonical threadId if duplicate email threads were merged server-side
                 if (data.thread?.threadId && data.thread.threadId !== session.threadId) {
                     const updated: SavedSession = {
                         ...session,
@@ -365,7 +396,6 @@ export default function LiveChatDrawer() {
         [session, mergeMessages]
     );
 
-    // Load immediately when drawer opens with an existing session, and poll every 2.5s while visible
     useEffect(() => {
         if (!open || !session) return;
         const raf = requestAnimationFrame(() => {
@@ -614,85 +644,121 @@ export default function LiveChatDrawer() {
 
     if (!hydrated) return null;
 
+    // On mobile (<640px), pin strictly to visualViewport so header stays at top & composer sits 0px above keyboard!
+    const mobileSheetStyle: React.CSSProperties = vv.isNarrow
+        ? {
+              top: `${vv.offsetTop}px`,
+              height: vv.height ? `${vv.height}px` : "100dvh",
+              bottom: "auto",
+              transform: open ? "translate3d(0, 0, 0)" : "translate3d(0, 100%, 0)",
+              opacity: open ? 1 : 0,
+              transition: open
+                  ? "transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease"
+                  : "transform 200ms cubic-bezier(0.4, 0, 1, 1), opacity 160ms ease",
+          }
+        : {
+              transform: open
+                  ? "translate3d(0, 0, 0) scale(1, 1)"
+                  : `translate3d(${originOffset.x}px, ${originOffset.y}px, 0) scale(0.18, 0.08)`,
+              opacity: open ? 1 : 0,
+              transition: open
+                  ? "transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease"
+                  : "transform 240ms cubic-bezier(0.4, 0, 1, 1), opacity 180ms ease",
+          };
+
     return (
         <>
             <div
-                className={`fixed inset-0 z-[120] transition-opacity duration-200 ${
+                className={`fixed inset-0 z-[140] transition-opacity duration-200 ${
                     open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
                 }`}
                 aria-hidden={!open}
             >
-                {/* Lightweight dimmed scrim (zero heavy blur lag) */}
+                {/* Desktop dimmed scrim */}
                 <button
                     type="button"
                     aria-label="Close live chat"
                     onClick={() => setOpen(false)}
-                    className="absolute inset-0 h-full w-full cursor-default"
+                    className="hidden h-full w-full cursor-default sm:block"
                     style={{
                         backgroundColor: isLight ? "rgba(15,23,42,0.28)" : "rgba(0,0,0,0.55)",
                     }}
                 />
 
-                {/* Floating Rounded Studio Chat Panel — morphs smoothly out of the Live Chat button! */}
+                {/* Mobile: Full-screen Messenger edge-to-edge locked to visualViewport | Desktop: Floating Studio panel */}
                 <aside
                     role="dialog"
                     aria-modal="true"
                     aria-label="Live chat with MD Jahirul Islam Redoy"
-                    className="origin-bottom sm:origin-top-right absolute inset-x-2.5 bottom-[max(10px,env(safe-area-inset-bottom))] top-[max(12px,env(safe-area-inset-top))] flex flex-col overflow-hidden rounded-[24px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] shadow-[0_28px_72px_-18px_rgba(0,0,0,0.65)] sm:inset-x-auto sm:bottom-auto sm:right-5 sm:top-[64px] sm:h-[min(620px,calc(100svh-76px))] sm:w-[408px]"
-                    style={{
-                        transform: open
-                            ? "translate3d(0, 0, 0) scale(1, 1)"
-                            : `translate3d(${originOffset.x}px, ${originOffset.y}px, 0) scale(0.18, 0.08)`,
-                        opacity: open ? 1 : 0,
-                        transition: open
-                            ? "transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease"
-                            : "transform 240ms cubic-bezier(0.4, 0, 1, 1), opacity 180ms ease",
-                    }}
+                    className="fixed inset-x-0 flex flex-col overflow-hidden bg-[var(--bg-card-solid)] sm:inset-x-auto sm:bottom-auto sm:right-5 sm:top-[64px] sm:h-[min(620px,calc(100svh-76px))] sm:w-[408px] sm:origin-top-right sm:rounded-[24px] sm:border sm:border-[var(--border-hover)] sm:shadow-[0_28px_72px_-18px_rgba(0,0,0,0.65)]"
+                    style={mobileSheetStyle}
                 >
-                    {/* Header */}
-                    <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-color)] px-5 py-3.5">
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                                <h2 className="font-heading text-[15px] font-bold uppercase tracking-[0.08em] text-[var(--text-primary)]">
-                                    Live Chat &middot; Redoy
-                                </h2>
+                    {/* Compact Messenger Header (ALWAYS pinned above keyboard!) */}
+                    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-color)]/85 bg-[var(--bg-card-solid)] px-3.5 py-2.5 sm:px-4 sm:py-3">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                            <button
+                                type="button"
+                                onClick={() => setOpen(false)}
+                                aria-label="Back to portfolio"
+                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-recessed)] hover:text-[var(--text-primary)] sm:hidden"
+                            >
+                                <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="m15 18-6-6 6-6" />
+                                </svg>
+                            </button>
+
+                            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-heading text-xs font-extrabold"
+                                style={{
+                                    backgroundColor: "var(--accent)",
+                                    color: "var(--accent-fg)",
+                                }}
+                            >
+                                JR
                                 <span
-                                    className={`rounded-full px-2 py-0.5 font-mono-code text-[8.5px] font-bold uppercase tracking-[0.1em] ${
-                                        liveChatEnabled
-                                            ? "bg-emerald-500/15"
-                                            : "bg-amber-500/15 text-amber-400"
-                                    }`}
-                                    style={liveChatEnabled ? { color: emerald } : undefined}
-                                >
-                                    {liveChatEnabled ? "Open" : "Closed"}
-                                </span>
+                                    className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[var(--bg-card-solid)]"
+                                    style={{ backgroundColor: liveChatEnabled ? emerald : "#F59E0B" }}
+                                />
                             </div>
-                            <p className="mt-0.5 truncate font-mono-code text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                                {session
-                                    ? `${session.name} · ${session.email}`
-                                    : liveChatEnabled
-                                      ? "Real-time · straight to my admin & Telegram"
-                                      : "Offline now · leave a message, I'll reply soon"}
-                            </p>
+
+                            <div className="min-w-0">
+                                <h2 className="truncate font-heading text-[14.5px] font-bold leading-tight text-[var(--text-primary)]">
+                                    Redoy
+                                </h2>
+                                <p className="truncate text-[11px] leading-tight text-[var(--text-muted)]">
+                                    {session
+                                        ? threadStatus === "open"
+                                            ? "Active now · Live synced"
+                                            : "Closed · Send msg to reopen"
+                                        : liveChatEnabled
+                                          ? "Active now · Replies on Telegram"
+                                          : "Away · Leave a message"}
+                                </p>
+                            </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-1.5">
+                        <div className="flex shrink-0 items-center gap-1">
                             {session && !confirmDelete && (
                                 <>
                                     <button
                                         type="button"
-                                        onClick={() => setConfirmDelete(true)}
-                                        aria-label="Delete this chat permanently"
-                                        className="rounded-full border border-rose-500/35 px-2.5 py-1 font-mono-code text-[9.5px] font-semibold uppercase tracking-[0.1em] text-rose-400 transition-colors hover:bg-rose-500/10"
+                                        onClick={handleResetChat}
+                                        title="Switch email / start new chat"
+                                        className="rounded-full px-2.5 py-1 font-mono-code text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-recessed)] hover:text-accent"
                                     >
-                                        Delete
+                                        New
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={handleResetChat}
-                                        className="rounded-full border border-[var(--border-hover)] px-2.5 py-1 font-mono-code text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-accent"
+                                        onClick={() => setConfirmDelete(true)}
+                                        aria-label="Delete this chat permanently"
+                                        title="Delete chat"
+                                        className="flex h-8 w-8 items-center justify-center rounded-full text-rose-400/90 transition-colors hover:bg-rose-500/12"
                                     >
-                                        New
+                                        <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M3 6h18" />
+                                            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                                            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                                        </svg>
                                     </button>
                                 </>
                             )}
@@ -702,16 +768,16 @@ export default function LiveChatDrawer() {
                                         type="button"
                                         disabled={deleting}
                                         onClick={() => void handleDeleteChat()}
-                                        className="rounded-full bg-rose-500 px-2.5 py-1 font-mono-code text-[9.5px] font-bold uppercase tracking-[0.1em] text-white disabled:opacity-55"
+                                        className="rounded-full bg-rose-500 px-2.5 py-1 font-mono-code text-[10px] font-bold uppercase text-white disabled:opacity-55"
                                     >
-                                        {deleting ? "..." : "Confirm"}
+                                        {deleting ? "..." : "Delete"}
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setConfirmDelete(false)}
-                                        className="rounded-full border border-[var(--border-hover)] px-2 py-1 font-mono-code text-[9.5px] text-[var(--text-secondary)]"
+                                        className="rounded-full border border-[var(--border-hover)] px-2 py-1 font-mono-code text-[10px] text-[var(--text-secondary)]"
                                     >
-                                        Cancel
+                                        No
                                     </button>
                                 </>
                             )}
@@ -719,17 +785,9 @@ export default function LiveChatDrawer() {
                                 type="button"
                                 onClick={() => setOpen(false)}
                                 aria-label="Close chat panel"
-                                className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-hover)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+                                className="hidden h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-recessed)] hover:text-[var(--text-primary)] sm:flex"
                             >
-                                <svg
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2.2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    className="h-4 w-4"
-                                >
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
                                     <path d="M18 6 6 18" />
                                     <path d="m6 6 12 12" />
                                 </svg>
@@ -741,22 +799,22 @@ export default function LiveChatDrawer() {
                     {!session ? (
                         <form
                             onSubmit={handleStartChat}
-                            className="flex flex-1 flex-col justify-between overflow-y-auto px-5 py-4"
+                            className={`studio-scroll flex min-h-0 flex-1 flex-col justify-between overflow-y-auto overscroll-contain px-4 py-3 sm:px-5 sm:py-4 ${
+                                vv.keyboardOpen ? "pb-3" : "pb-[max(16px,env(safe-area-inset-bottom))]"
+                            }`}
                         >
-                            <div className="flex flex-col gap-3">
-                                <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--surface-recessed)] px-3.5 py-3">
+                            <div className="flex flex-col gap-2.5">
+                                <div className="rounded-2xl bg-[var(--surface-recessed)] px-3.5 py-2.5">
                                     <p className="font-heading text-[13.5px] font-bold leading-snug text-[var(--text-primary)]">
-                                        Hey! Got a role, project, or quick question?
+                                        Got a role, project, or quick question?
                                     </p>
-                                    <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
-                                        {liveChatEnabled
-                                            ? "Drop your email and start chatting — messages appear live in my studio inbox and ping my Telegram instantly."
-                                            : "I'm currently closed for live chat, but you can still leave your email & message — I'll get it on Telegram and reply soon."}
+                                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
+                                        Enter your email to start — returning on this device with the same email reopens your previous chat.
                                     </p>
                                 </div>
 
                                 <label className="flex flex-col gap-1">
-                                    <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                                    <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">
                                         Your Name
                                     </span>
                                     <input
@@ -772,7 +830,7 @@ export default function LiveChatDrawer() {
                                 </label>
 
                                 <label className="flex flex-col gap-1">
-                                    <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                                    <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">
                                         Your Email
                                     </span>
                                     <input
@@ -787,34 +845,34 @@ export default function LiveChatDrawer() {
                                 </label>
 
                                 <label className="flex flex-col gap-1">
-                                    <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                                    <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">
                                         Message
                                     </span>
                                     <textarea
                                         required
-                                        rows={3}
+                                        rows={2}
                                         maxLength={1500}
                                         value={firstMsg}
                                         onChange={(e) => setFirstMsg(e.target.value)}
                                         placeholder="Hi Redoy, we'd love to talk about..."
-                                        className="resize-none rounded-xl border border-[var(--border-hover)] bg-[var(--bg-primary)] px-3.5 py-2.5 text-[16px] leading-relaxed text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent)] sm:text-[13px]"
+                                        className="resize-none rounded-xl border border-[var(--border-hover)] bg-[var(--bg-primary)] px-3.5 py-2 text-[16px] leading-relaxed text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent)] sm:text-[13px]"
                                     />
                                 </label>
 
                                 {notice && (
-                                    <p className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-400">
+                                    <p className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-[11.5px] text-emerald-400">
                                         {notice}
                                     </p>
                                 )}
 
                                 {error && (
-                                    <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-400">
+                                    <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-[11.5px] text-rose-400">
                                         {error}
                                     </p>
                                 )}
                             </div>
 
-                            <div className="mt-4 flex flex-col gap-2 pb-0.5">
+                            <div className="mt-3 flex shrink-0 flex-col gap-1.5 pt-1">
                                 <button
                                     type="submit"
                                     disabled={sending}
@@ -839,99 +897,130 @@ export default function LiveChatDrawer() {
                         </form>
                     ) : (
                         <>
-                            {/* Live Thread Status Strip */}
-                            <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-color)] bg-[var(--surface-recessed)] px-5 py-2 font-mono-code text-[9.5px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                                <span className="flex items-center gap-1.5">
-                                    <span
-                                        className="h-1.5 w-1.5 rounded-full"
-                                        style={{
-                                            backgroundColor:
-                                                threadStatus === "open" ? emerald : "var(--text-muted)",
-                                        }}
-                                    />
-                                    {threadStatus === "open"
-                                        ? "Live synced · replies appear automatically"
-                                        : "Closed by Redoy — send a message to reopen"}
-                                </span>
-                            </div>
-
-                            {/* Messages Stream */}
+                            {/* Messages Stream — fills exact remaining height above keyboard */}
                             <div className="relative min-h-0 flex-1 overflow-hidden">
                                 <div
                                     ref={scrollRef}
                                     onScroll={handleStreamScroll}
-                                    className="studio-scroll flex h-full flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-4"
+                                    className="studio-scroll flex h-full flex-col overflow-y-auto overscroll-contain px-3.5 py-3"
                                 >
                                     {messages.length === 0 ? (
                                         <p className="my-auto text-center font-mono-code text-[11px] text-[var(--text-muted)]">
                                             Loading conversation...
                                         </p>
                                     ) : (
-                                        messages.map((m) => {
+                                        messages.map((m, idx) => {
                                             const isVisitor = m.sender === "visitor";
+                                            const prev = messages[idx - 1];
+                                            const next = messages[idx + 1];
+                                            const samePrev = prev?.sender === m.sender;
+                                            const sameNext = next?.sender === m.sender;
+                                            const gapPrevMin = prev
+                                                ? (new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime()) / 60000
+                                                : 999;
+                                            const gapNextMin = next
+                                                ? (new Date(next.createdAt).getTime() - new Date(m.createdAt).getTime()) / 60000
+                                                : 999;
+                                            const showTime = !sameNext || gapNextMin > 5;
+                                            const isGroupStart = !samePrev || gapPrevMin > 5;
+                                            const isGroupEnd = !sameNext || gapNextMin > 5;
+                                            const emojiBig = !m.imageUrl && isEmojiOnly(m.text);
                                             const stamp = formatChatTime(m.createdAt);
+
                                             return (
                                                 <div
                                                     key={m.id}
-                                                    className={`flex flex-col ${
-                                                        isVisitor ? "items-end" : "items-start"
+                                                    className={`flex flex-col ${isVisitor ? "items-end" : "items-start"} ${
+                                                        isGroupStart ? "mt-2.5 first:mt-0" : "mt-[3px]"
                                                     }`}
                                                 >
-                                                    {!isVisitor && (
-                                                        <span className="mb-1 ml-1 font-mono-code text-[9px] font-bold uppercase tracking-[0.14em] text-accent">
-                                                            Redoy
+                                                    <div className={`flex max-w-[82%] items-end gap-2 ${isVisitor ? "flex-row-reverse" : "flex-row"}`}>
+                                                        {!isVisitor && (
+                                                            <div className="w-6 shrink-0">
+                                                                {isGroupEnd && (
+                                                                    <span
+                                                                        className="flex h-6 w-6 items-center justify-center rounded-full font-heading text-[8.5px] font-extrabold"
+                                                                        style={{
+                                                                            backgroundColor: "var(--accent)",
+                                                                            color: "var(--accent-fg)",
+                                                                        }}
+                                                                    >
+                                                                        JR
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        )}
+
+                                                        <div
+                                                            className={`overflow-hidden ${
+                                                                emojiBig
+                                                                    ? "px-1 py-0.5 text-[28px] leading-tight"
+                                                                    : m.imageUrl && !m.text
+                                                                      ? "rounded-[18px] p-1"
+                                                                      : `rounded-[18px] px-3.5 py-2 text-[14px] leading-[1.42] ${
+                                                                            isVisitor
+                                                                                ? isGroupEnd
+                                                                                    ? "rounded-br-[5px]"
+                                                                                    : "rounded-br-[10px]"
+                                                                                : isGroupEnd
+                                                                                  ? "rounded-bl-[5px]"
+                                                                                  : "rounded-bl-[10px]"
+                                                                        }`
+                                                            } ${
+                                                                emojiBig
+                                                                    ? ""
+                                                                    : isVisitor
+                                                                      ? ""
+                                                                      : "bg-[var(--surface-recessed)] text-[var(--text-primary)]"
+                                                            }`}
+                                                            style={
+                                                                !emojiBig && isVisitor
+                                                                    ? {
+                                                                          backgroundColor: "var(--accent)",
+                                                                          color: "var(--accent-fg)",
+                                                                      }
+                                                                    : undefined
+                                                            }
+                                                        >
+                                                            {m.imageUrl && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setLightboxUrl(m.imageUrl!)}
+                                                                    className={`block w-full overflow-hidden rounded-2xl focus:outline-none ${
+                                                                        m.text ? "mb-1.5" : ""
+                                                                    }`}
+                                                                    aria-label="Open attached image"
+                                                                >
+                                                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                                    <img
+                                                                        src={m.imageUrl}
+                                                                        alt="Chat attachment"
+                                                                        onLoad={() => {
+                                                                            if (nearBottomRef.current) {
+                                                                                jumpToBottom("instant");
+                                                                            }
+                                                                        }}
+                                                                        className="max-h-56 w-full max-w-[230px] rounded-2xl object-cover"
+                                                                    />
+                                                                </button>
+                                                            )}
+                                                            {m.text && (
+                                                                <p className="whitespace-pre-wrap break-words">
+                                                                    {m.text}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    {showTime && (
+                                                        <span
+                                                            className={`mt-1 text-[10px] text-[var(--text-muted)] ${
+                                                                isVisitor ? "pr-1" : "pl-9"
+                                                            }`}
+                                                        >
+                                                            {stamp.time}
                                                         </span>
                                                     )}
-                                                    <div
-                                                        className={`max-w-[82%] overflow-hidden rounded-2xl ${
-                                                            m.imageUrl && !m.text
-                                                                ? "p-1.5"
-                                                                : "px-3.5 py-2.5"
-                                                        } ${
-                                                            isVisitor
-                                                                ? "rounded-br-sm"
-                                                                : "rounded-bl-sm border border-[var(--border-hover)] bg-[var(--surface-recessed)] text-[var(--text-primary)]"
-                                                        }`}
-                                                        style={
-                                                            isVisitor
-                                                                ? {
-                                                                      backgroundColor: "var(--accent)",
-                                                                      color: "var(--accent-fg)",
-                                                                  }
-                                                                : undefined
-                                                        }
-                                                    >
-                                                        {m.imageUrl && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setLightboxUrl(m.imageUrl!)}
-                                                                className={`block w-full overflow-hidden rounded-xl focus:outline-none ${
-                                                                    m.text ? "mb-2" : ""
-                                                                }`}
-                                                                aria-label="Open attached image"
-                                                            >
-                                                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                                <img
-                                                                    src={m.imageUrl}
-                                                                    alt="Chat attachment"
-                                                                    onLoad={() => {
-                                                                        if (nearBottomRef.current) {
-                                                                            jumpToBottom("instant");
-                                                                        }
-                                                                    }}
-                                                                    className="max-h-56 w-full max-w-[240px] rounded-xl object-cover transition-transform duration-150 hover:scale-[1.02]"
-                                                                />
-                                                            </button>
-                                                        )}
-                                                        {m.text && (
-                                                            <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed">
-                                                                {m.text}
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                    <span className="mt-1 px-1 font-mono-code text-[9px] text-[var(--text-muted)]">
-                                                        {stamp.time}
-                                                    </span>
                                                 </div>
                                             );
                                         })
@@ -942,26 +1031,28 @@ export default function LiveChatDrawer() {
                                     <button
                                         type="button"
                                         onClick={() => jumpToBottom("smooth")}
-                                        className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--border-hover)] bg-[var(--bg-card-solid)]/95 px-3 py-1.5 font-mono-code text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-primary)] shadow-lg backdrop-blur-sm transition-colors hover:border-[var(--accent)] hover:text-accent"
+                                        className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--border-hover)] bg-[var(--bg-card-solid)] px-3 py-1.5 font-mono-code text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-primary)] shadow-lg"
                                     >
                                         <span>↓ Latest</span>
                                     </button>
                                 )}
                             </div>
 
-                            {/* Composer — Image Attach + Voice Typing (EN/BN) + Capsule Input */}
+                            {/* Messenger Composer — sits flush right above mobile keyboard */}
                             <form
                                 onSubmit={handleSend}
-                                className="flex shrink-0 flex-col gap-2 border-t border-[var(--border-color)] bg-[var(--bg-card-solid)] px-3 pb-3 pt-2.5 sm:px-3.5"
+                                className={`flex shrink-0 flex-col gap-1.5 border-t border-[var(--border-color)]/75 bg-[var(--bg-card-solid)] px-2.5 pt-2 sm:px-3 sm:pb-3 ${
+                                    vv.keyboardOpen ? "pb-2" : "pb-[max(10px,env(safe-area-inset-bottom))]"
+                                }`}
                             >
                                 {error && (
-                                    <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-400">
+                                    <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-400">
                                         {error}
                                     </p>
                                 )}
 
                                 {pendingImg && (
-                                    <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-color)] bg-[var(--surface-recessed)] p-2">
+                                    <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--surface-recessed)] p-1.5">
                                         {/* eslint-disable-next-line @next/next/no-img-element */}
                                         <img
                                             src={pendingImg.previewUrl}
@@ -1006,21 +1097,24 @@ export default function LiveChatDrawer() {
                                         onClick={() => fileInputRef.current?.click()}
                                         title="Attach image"
                                         aria-label="Attach image"
-                                        className="flex h-10 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-all hover:bg-[var(--accent-soft)] hover:text-accent active:scale-90 disabled:opacity-40"
+                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-all hover:bg-[var(--accent-soft)] hover:text-accent active:scale-90 disabled:opacity-40"
                                     >
-                                        <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <svg width={19} height={19} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                             <rect width="18" height="18" x="3" y="3" rx="3" ry="3" />
                                             <circle cx="9" cy="9" r="1.8" />
                                             <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
                                         </svg>
                                     </button>
 
-                                    <div className="flex min-h-[40px] min-w-0 flex-1 items-end gap-0.5 rounded-[22px] border border-[var(--border-color)] bg-[var(--bg-primary)] py-[4px] pl-3.5 pr-[4px] transition-colors duration-150 focus-within:border-[var(--accent)]/60">
+                                    <div className="flex min-h-[38px] min-w-0 flex-1 items-end gap-0.5 rounded-[22px] border border-[var(--border-color)] bg-[var(--bg-primary)] py-[3px] pl-3.5 pr-[3px] transition-colors duration-150 focus-within:border-[var(--accent)]/60">
                                         <textarea
                                             ref={inputRef}
                                             rows={1}
                                             maxLength={1500}
                                             value={draft}
+                                            onFocus={() => {
+                                                setTimeout(() => jumpToBottom("instant"), 120);
+                                            }}
                                             onChange={(e) => setDraft(e.target.value)}
                                             onPaste={(e) => {
                                                 const items = e.clipboardData?.items;
@@ -1038,8 +1132,8 @@ export default function LiveChatDrawer() {
                                                     void handleSend();
                                                 }
                                             }}
-                                            placeholder={voice.listening ? "Listening..." : "Message Redoy..."}
-                                            className="composer-input studio-scroll max-h-28 min-h-[24px] min-w-0 flex-1 resize-none border-0 bg-transparent py-[4px] text-[16px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/85 sm:text-[13px]"
+                                            placeholder={voice.listening ? "Listening..." : "Message..."}
+                                            className="composer-input studio-scroll max-h-[108px] min-h-[24px] min-w-0 flex-1 resize-none border-0 bg-transparent py-[4px] text-[16px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/85 sm:text-[13.5px]"
                                         />
 
                                         <button
@@ -1074,7 +1168,7 @@ export default function LiveChatDrawer() {
                                         type="submit"
                                         disabled={!canSend}
                                         aria-label="Send message"
-                                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all duration-150 active:scale-90 disabled:cursor-default disabled:bg-[var(--surface-recessed)] disabled:text-[var(--text-muted)]/55 disabled:shadow-none"
+                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all duration-150 active:scale-90 disabled:cursor-default disabled:bg-[var(--surface-recessed)] disabled:text-[var(--text-muted)]/55 disabled:shadow-none"
                                         style={
                                             canSend
                                                 ? {

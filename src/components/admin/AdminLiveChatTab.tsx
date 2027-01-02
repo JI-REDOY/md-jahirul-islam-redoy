@@ -7,15 +7,30 @@ import {
     PublicChatThread,
 } from "@/lib/chat-types";
 import { useVoiceTyping } from "@/lib/useVoiceTyping";
+import { useVisualViewport } from "@/lib/useVisualViewport";
 import ChatLightbox from "@/components/shared/ChatLightbox";
 import AdminPager from "./AdminPager";
 
-const THREADS_PAGE_SIZE = 6;
+const THREADS_PAGE_SIZE = 8;
 
 interface PendingImage {
     file: File;
     previewUrl: string;
     name: string;
+}
+
+function isEmojiOnly(text: string): boolean {
+    const trimmed = text.trim();
+    if (!trimmed || trimmed.length > 24) return false;
+    if (/[a-zA-Z0-9.,!?;:'"()\-_=+@#$%^&*/\\<>]/.test(trimmed)) return false;
+    return /\p{Extended_Pictographic}/u.test(trimmed);
+}
+
+function initialsOf(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return "V";
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
 }
 
 function sortThreadsLatest(list: PublicChatThread[]): PublicChatThread[] {
@@ -50,6 +65,8 @@ export default function AdminLiveChatTab({
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [showJumpLatest, setShowJumpLatest] = useState(false);
 
+    const vv = useVisualViewport(1024, Boolean(selectedId));
+
     const lastCursorRef = useRef("");
     const activeThreadIdRef = useRef<string | null>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -57,6 +74,7 @@ export default function AdminLiveChatTab({
     const fileInputRef = useRef<HTMLInputElement>(null);
     const replyRef = useRef("");
     const nearBottomRef = useRef(true);
+    const prevVvHeightRef = useRef<number | null>(null);
     const pendingScrollRef = useRef<"instant" | "smooth" | "ifNear" | null>(null);
 
     useEffect(() => {
@@ -67,13 +85,25 @@ export default function AdminLiveChatTab({
         replyRef.current = reply;
     }, [reply]);
 
-    // Revoke object URL on change/unmount
     useEffect(() => {
         const url = pendingImg?.previewUrl;
         return () => {
             if (url) URL.revokeObjectURL(url);
         };
     }, [pendingImg?.previewUrl]);
+
+    // Lock outer page scroll on mobile/tablet while full-screen Messenger thread is open
+    useEffect(() => {
+        if (!selectedId || !vv.isNarrow || typeof document === "undefined") return;
+        const prevOverflow = document.body.style.overflow;
+        const prevOverscroll = document.body.style.overscrollBehavior;
+        document.body.style.overflow = "hidden";
+        document.body.style.overscrollBehavior = "none";
+        return () => {
+            document.body.style.overflow = prevOverflow;
+            document.body.style.overscrollBehavior = prevOverscroll;
+        };
+    }, [selectedId, vv.isNarrow]);
 
     const voice = useVoiceTyping({
         getBaseText: () => replyRef.current,
@@ -124,7 +154,18 @@ export default function AdminLiveChatTab({
         }
     }, []);
 
-    // Commit-safe auto-scroll: executes AFTER React mounts the message bubbles in the DOM
+    // Keep latest message pinned smoothly when mobile keyboard opens/resizes viewport
+    useEffect(() => {
+        if (!selectedId || !vv.isNarrow || vv.height === null) return;
+        const prevH = prevVvHeightRef.current;
+        prevVvHeightRef.current = vv.height;
+        if (prevH !== null && prevH !== vv.height && nearBottomRef.current) {
+            const raf = requestAnimationFrame(() => jumpToBottom("instant"));
+            return () => cancelAnimationFrame(raf);
+        }
+    }, [vv.height, vv.isNarrow, selectedId, jumpToBottom]);
+
+    // Commit-safe auto-scroll AFTER React mounts message bubbles
     useEffect(() => {
         if (!selectedId || loadingMsgs) return;
         const mode = pendingScrollRef.current;
@@ -151,21 +192,20 @@ export default function AdminLiveChatTab({
         }
     }, [selectedId, loadingMsgs, messages.length, jumpToBottom]);
 
-    // Auto-grow reply textarea cleanly
     useEffect(() => {
         const ta = inputRef.current;
         if (!ta) return;
         ta.style.height = "auto";
-        ta.style.height = `${Math.min(112, Math.max(24, ta.scrollHeight))}px`;
+        ta.style.height = `${Math.min(108, Math.max(24, ta.scrollHeight))}px`;
     }, [reply]);
 
     const handleStreamScroll = useCallback(() => {
         const el = scrollRef.current;
         if (!el) return;
         const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-        const near = dist < 140;
-        nearBottomRef.current = near;
-        setShowJumpLatest(!near);
+        if (dist < 120) nearBottomRef.current = true;
+        else if (dist > 220) nearBottomRef.current = false;
+        setShowJumpLatest(dist > 220);
     }, []);
 
     const loadThreads = useCallback(async () => {
@@ -181,7 +221,6 @@ export default function AdminLiveChatTab({
             if (typeof data.totalUnread === "number") {
                 onUnreadChange?.(data.totalUnread);
             }
-            // If currently selected thread was merged into another, follow gracefully
             const currentId = activeThreadIdRef.current;
             if (currentId && list.length > 0 && !list.some((t) => t.threadId === currentId)) {
                 setSelectedId(null);
@@ -206,7 +245,6 @@ export default function AdminLiveChatTab({
                     { cache: "no-store" }
                 );
                 if (!res.ok) return;
-                // Ignore stale responses if admin switched threads mid-request
                 if (activeThreadIdRef.current !== threadId) return;
 
                 const data = (await res.json()) as {
@@ -256,7 +294,6 @@ export default function AdminLiveChatTab({
         [onUnreadChange]
     );
 
-    // Poll thread list every 3.5s while visible
     useEffect(() => {
         const raf = requestAnimationFrame(() => {
             void loadThreads();
@@ -272,7 +309,6 @@ export default function AdminLiveChatTab({
         };
     }, [loadThreads]);
 
-    // Poll active conversation every 2.5s while visible
     useEffect(() => {
         if (!selectedId) return;
         const raf = requestAnimationFrame(() => {
@@ -431,7 +467,6 @@ export default function AdminLiveChatTab({
     const handleToggleStar = async (thread: PublicChatThread) => {
         const nextStarred = !thread.starred;
         const action = nextStarred ? "star" : "unstar";
-        // Optimistic update so pinning feels instant
         setThreads((prev) =>
             sortThreadsLatest(
                 prev.map((t) =>
@@ -451,7 +486,6 @@ export default function AdminLiveChatTab({
             if (!res.ok) throw new Error("Failed");
             notify(nextStarred ? `${thread.name} marked as VIP ★` : `${thread.name} removed from VIP.`);
         } catch {
-            // Rollback on failure
             setThreads((prev) =>
                 sortThreadsLatest(
                     prev.map((t) =>
@@ -510,25 +544,36 @@ export default function AdminLiveChatTab({
 
     const canSend = !sending && !uploadingImg && (Boolean(reply.trim()) || Boolean(pendingImg));
 
+    // On mobile/tablet (<1024px) when a chat is open, lock thread card full-screen to visualViewport
+    // so header NEVER pans off-screen and composer sits 0px above the keyboard (true Messenger feel!)
+    const activeMobileOverlayStyle: React.CSSProperties | undefined =
+        selectedId && vv.isNarrow
+            ? {
+                  top: `${vv.offsetTop}px`,
+                  height: vv.height ? `${vv.height}px` : "100dvh",
+                  bottom: "auto",
+              }
+            : undefined;
+
     return (
         <>
             <div
                 key="tab-livechat"
-                className="studio-view-enter grid h-[calc(100svh-168px)] min-h-[460px] gap-4 lg:h-full lg:min-h-0 lg:grid-cols-12"
+                className="grid h-full min-h-[480px] gap-4 lg:min-h-0 lg:grid-cols-12"
             >
                 {/* LEFT: Thread Inbox */}
                 <div
-                    className={`flex h-full min-h-0 flex-col overflow-hidden rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] lg:col-span-4 ${
+                    className={`studio-view-enter flex h-full min-h-0 flex-col overflow-hidden rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] lg:col-span-4 ${
                         selectedId ? "hidden lg:flex" : "flex"
                     }`}
                 >
-                    <div className="flex shrink-0 flex-col gap-2.5 border-b border-[var(--border-color)] p-4">
+                    <div className="flex shrink-0 flex-col gap-2.5 border-b border-[var(--border-color)] p-3.5 sm:p-4">
                         <div className="flex items-center justify-between gap-2">
                             <h2 className="font-heading text-base font-bold text-[var(--text-primary)]">
-                                Visitor Inbox
+                                Chats
                             </h2>
                             <span className="rounded-full bg-[var(--surface-recessed)] px-2.5 py-0.5 font-mono-code text-[10px] font-semibold tabular-nums text-[var(--text-secondary)]">
-                                {threads.length} chats
+                                {threads.length} total
                             </span>
                         </div>
                         <input
@@ -539,7 +584,7 @@ export default function AdminLiveChatTab({
                                 setThreadPage(1);
                             }}
                             placeholder="Search name, email, message..."
-                            className="h-9 w-full rounded-xl border border-[var(--border-hover)] bg-[var(--bg-primary)] px-3 text-[16px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] sm:text-xs"
+                            className="h-9 w-full rounded-full border border-[var(--border-color)] bg-[var(--bg-primary)] px-3.5 text-[16px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] sm:text-xs"
                         />
                         <div className="flex items-center gap-1.5">
                             <button
@@ -587,7 +632,7 @@ export default function AdminLiveChatTab({
                                 <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
                                     {vipOnly
                                         ? "Tap the ★ star on any conversation to pin and highlight it here."
-                                        : "When visitors click Contact on your portfolio, their live chats show up here in real time."}
+                                        : "When visitors message you from your portfolio, they show up here in real time."}
                                 </p>
                             </div>
                         ) : (
@@ -607,9 +652,9 @@ export default function AdminLiveChatTab({
                                                 selectThread(t.threadId);
                                             }
                                         }}
-                                        className={`flex w-full shrink-0 cursor-pointer flex-col gap-1 rounded-2xl border p-3 text-left transition-colors ${
+                                        className={`flex w-full shrink-0 cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition-colors ${
                                             isVip && active
-                                                ? "border-amber-400 bg-amber-400/[0.14] shadow-[0_0_0_1px_rgba(251,191,36,0.28)]"
+                                                ? "border-amber-400 bg-amber-400/[0.14]"
                                                 : isVip
                                                   ? "border-amber-400/50 bg-amber-400/[0.08] hover:border-amber-400/80 hover:bg-amber-400/[0.12]"
                                                   : active
@@ -617,74 +662,86 @@ export default function AdminLiveChatTab({
                                                     : "border-transparent hover:border-[var(--border-color)] hover:bg-[var(--surface-recessed)]"
                                         }`}
                                     >
-                                        <div className="flex items-center justify-between gap-2">
-                                            <div className="flex min-w-0 items-center gap-1.5">
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        void handleToggleStar(t);
-                                                    }}
-                                                    aria-label={isVip ? `Unstar ${t.name}` : `Star ${t.name} as VIP`}
-                                                    title={isVip ? "Remove VIP star" : "Star / pin as VIP"}
-                                                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90 ${
-                                                        isVip
-                                                            ? "text-amber-400"
-                                                            : "text-[var(--text-muted)]/60 hover:text-amber-400"
-                                                    }`}
-                                                >
-                                                    <svg
-                                                        width={13.5}
-                                                        height={13.5}
-                                                        viewBox="0 0 24 24"
-                                                        fill={isVip ? "currentColor" : "none"}
-                                                        stroke="currentColor"
-                                                        strokeWidth="2"
-                                                        strokeLinecap="round"
-                                                        strokeLinejoin="round"
-                                                    >
-                                                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                                                    </svg>
-                                                </button>
-                                                <span className="truncate font-heading text-[13.5px] font-bold text-[var(--text-primary)]">
-                                                    {t.name}
-                                                </span>
-                                                {isVip && (
-                                                    <span className="shrink-0 rounded bg-amber-400/20 px-1.5 py-[1px] font-mono-code text-[8.5px] font-bold uppercase tracking-[0.08em] text-amber-400">
-                                                        VIP
+                                        <span
+                                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-heading text-xs font-extrabold ${
+                                                isVip
+                                                    ? "bg-amber-400/20 text-amber-400 ring-1 ring-amber-400/50"
+                                                    : "bg-[var(--surface-recessed)] text-[var(--text-primary)]"
+                                            }`}
+                                        >
+                                            {initialsOf(t.name)}
+                                        </span>
+
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex min-w-0 items-center gap-1.5">
+                                                    <span className={`truncate font-heading text-[14px] ${t.unreadByAdmin > 0 ? "font-extrabold text-[var(--text-primary)]" : "font-bold text-[var(--text-primary)]"}`}>
+                                                        {t.name}
                                                     </span>
-                                                )}
-                                            </div>
-                                            <div className="flex shrink-0 items-center gap-1.5">
-                                                {t.unreadByAdmin > 0 && (
-                                                    <span
-                                                        className="flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 font-mono-code text-[10px] font-bold tabular-nums"
-                                                        style={{
-                                                            backgroundColor: "var(--accent)",
-                                                            color: "var(--accent-fg)",
-                                                        }}
-                                                    >
-                                                        {t.unreadByAdmin}
-                                                    </span>
-                                                )}
-                                                <span className="font-mono-code text-[9.5px] tabular-nums text-[var(--text-muted)]">
+                                                    {isVip && (
+                                                        <span className="shrink-0 rounded bg-amber-400/20 px-1.5 py-[1px] font-mono-code text-[8px] font-bold uppercase text-amber-400">
+                                                            VIP
+                                                        </span>
+                                                    )}
+                                                    {(t.ipHistory?.length ?? 0) > 1 && (
+                                                        <span className="shrink-0 rounded bg-sky-400/15 px-1.5 py-[1px] font-mono-code text-[8px] font-bold uppercase text-sky-400">
+                                                            {t.ipHistory!.length} IPs
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <span className="shrink-0 font-mono-code text-[10px] tabular-nums text-[var(--text-muted)]">
                                                     {stamp.rel}
                                                 </span>
                                             </div>
-                                        </div>
-                                        <span className="truncate pl-[26px] font-mono-code text-[10px] text-[var(--text-muted)]">
-                                            {t.email}
-                                        </span>
-                                        <div className="flex items-center justify-between gap-2 pl-[26px]">
-                                            <span className="truncate text-xs text-[var(--text-secondary)]">
-                                                {t.lastSender === "admin" ? "You: " : ""}
-                                                {t.lastMessageText}
-                                            </span>
-                                            {t.status === "closed" && (
-                                                <span className="shrink-0 rounded bg-[var(--text-primary)]/10 px-1.5 py-0.5 font-mono-code text-[8.5px] font-semibold uppercase text-[var(--text-muted)]">
-                                                    Closed
+                                            <p className="truncate font-mono-code text-[9.5px] text-[var(--text-muted)]">
+                                                {t.email}
+                                            </p>
+                                            <div className="mt-0.5 flex items-center justify-between gap-2">
+                                                <span className={`truncate text-xs ${t.unreadByAdmin > 0 ? "font-semibold text-[var(--text-primary)]" : "text-[var(--text-secondary)]"}`}>
+                                                    {t.lastSender === "admin" ? "You: " : ""}
+                                                    {t.lastMessageText}
                                                 </span>
-                                            )}
+                                                <div className="flex shrink-0 items-center gap-1.5">
+                                                    {t.unreadByAdmin > 0 && (
+                                                        <span
+                                                            className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 font-mono-code text-[10px] font-bold tabular-nums"
+                                                            style={{
+                                                                backgroundColor: "var(--accent)",
+                                                                color: "var(--accent-fg)",
+                                                            }}
+                                                        >
+                                                            {t.unreadByAdmin}
+                                                        </span>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            void handleToggleStar(t);
+                                                        }}
+                                                        aria-label={isVip ? `Unstar ${t.name}` : `Star ${t.name} as VIP`}
+                                                        title={isVip ? "Remove VIP star" : "Star / pin as VIP"}
+                                                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90 ${
+                                                            isVip
+                                                                ? "text-amber-400"
+                                                                : "text-[var(--text-muted)]/55 hover:text-amber-400"
+                                                        }`}
+                                                    >
+                                                        <svg
+                                                            width={14}
+                                                            height={14}
+                                                            viewBox="0 0 24 24"
+                                                            fill={isVip ? "currentColor" : "none"}
+                                                            stroke="currentColor"
+                                                            strokeWidth="2"
+                                                            strokeLinecap="round"
+                                                            strokeLinejoin="round"
+                                                        >
+                                                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                                                        </svg>
+                                                    </button>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
                                 );
@@ -704,10 +761,13 @@ export default function AdminLiveChatTab({
                     )}
                 </div>
 
-                {/* RIGHT: Active Thread Conversation */}
+                {/* RIGHT: Active Thread Conversation (Full-screen Messenger overlay on mobile, Studio split pane on desktop!) */}
                 <div
-                    className={`relative flex h-full min-h-0 flex-col overflow-hidden rounded-[22px] border border-[var(--border-hover)] bg-[var(--bg-card-solid)] lg:col-span-8 ${
-                        !selectedId ? "hidden lg:flex" : "flex"
+                    style={activeMobileOverlayStyle}
+                    className={`flex flex-col overflow-hidden bg-[var(--bg-card-solid)] lg:relative lg:inset-auto lg:z-auto lg:col-span-8 lg:h-full lg:min-h-0 lg:rounded-[22px] lg:border lg:border-[var(--border-hover)] ${
+                        !selectedId
+                            ? "hidden lg:flex"
+                            : "fixed inset-x-0 z-[140] rounded-none border-0"
                     }`}
                 >
                     {!activeThread ? (
@@ -722,106 +782,188 @@ export default function AdminLiveChatTab({
                         </div>
                     ) : (
                         <>
-                            {/* Thread Header */}
-                            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-color)] px-4 py-3.5">
-                                <div className="flex min-w-0 items-center gap-2.5">
+                            {/* Compact Single-Row Messenger Header (pinned strictly above keyboard!) */}
+                            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-color)]/85 bg-[var(--bg-card-solid)] px-2.5 py-2 sm:px-4 sm:py-3">
+                                <div className="flex min-w-0 items-center gap-2">
                                     <button
                                         type="button"
                                         onClick={() => selectThread(null)}
-                                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-hover)] text-xs lg:hidden"
+                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-recessed)] lg:hidden"
                                         aria-label="Back to inbox"
                                     >
-                                        ←
+                                        <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="m15 18-6-6 6-6" />
+                                        </svg>
                                     </button>
-                                <div className="min-w-0">
-                                    <div className="flex items-center gap-2">
-                                        <h3 className="truncate font-heading text-[15px] font-bold text-[var(--text-primary)]">
-                                            {activeThread.name}
-                                        </h3>
-                                        {activeThread.starred && (
-                                            <span className="shrink-0 rounded-full bg-amber-400/20 px-2 py-0.5 font-mono-code text-[9px] font-bold uppercase tracking-[0.1em] text-amber-400">
-                                                ★ VIP
-                                            </span>
-                                        )}
-                                        <span
-                                            className={`shrink-0 rounded-full px-2 py-0.5 font-mono-code text-[9px] font-bold uppercase tracking-[0.1em] ${
-                                                activeThread.status === "open"
-                                                    ? "bg-emerald-500/15 text-emerald-400"
-                                                    : "bg-[var(--text-primary)]/10 text-[var(--text-muted)]"
-                                            }`}
-                                        >
-                                            {activeThread.status}
-                                        </span>
-                                    </div>
-                                        <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono-code text-[10.5px] text-[var(--text-muted)]">
-                                            <a
-                                                href={`mailto:${activeThread.email}`}
-                                                className="truncate text-accent hover:underline"
-                                            >
-                                                {activeThread.email}
-                                            </a>
-                                            {activeThread.ip && <span>· {activeThread.ip}</span>}
+                                    <span
+                                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-heading text-xs font-extrabold ${
+                                            activeThread.starred
+                                                ? "bg-amber-400/20 text-amber-400 ring-1 ring-amber-400/50"
+                                                : "bg-[var(--surface-recessed)] text-[var(--text-primary)]"
+                                        }`}
+                                    >
+                                        {initialsOf(activeThread.name)}
+                                    </span>
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-1.5">
+                                            <h3 className="truncate font-heading text-[14.5px] font-bold leading-tight text-[var(--text-primary)]">
+                                                {activeThread.name}
+                                            </h3>
+                                            {activeThread.starred && (
+                                                <span className="shrink-0 rounded bg-amber-400/20 px-1.5 py-[1px] font-mono-code text-[8px] font-bold uppercase text-amber-400">
+                                                    VIP
+                                                </span>
+                                            )}
                                         </div>
+                                        <a
+                                            href={`mailto:${activeThread.email}`}
+                                            className="block truncate text-[11px] leading-tight text-[var(--text-muted)] hover:text-accent hover:underline"
+                                        >
+                                            {activeThread.email}
+                                            {activeThread.status === "closed" ? " · Closed" : ""}
+                                        </a>
                                     </div>
                                 </div>
 
-                                <div className="flex shrink-0 items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => void handleToggleStar(activeThread)}
-                                        aria-label={activeThread.starred ? "Remove VIP star" : "Star as VIP"}
-                                        title={activeThread.starred ? "Remove VIP star" : "Star / pin as VIP"}
-                                        className={`flex items-center gap-1 rounded-full border px-3 py-1 font-mono-code text-[10px] font-semibold uppercase tracking-[0.1em] transition-colors ${
-                                            activeThread.starred
-                                                ? "border-amber-400/70 bg-amber-400/15 text-amber-400 hover:bg-amber-400/20"
-                                                : "border-[var(--border-hover)] text-[var(--text-secondary)] hover:border-amber-400/60 hover:text-amber-400"
-                                        }`}
-                                    >
-                                        <span aria-hidden="true">{activeThread.starred ? "★" : "☆"}</span>
-                                        <span>{activeThread.starred ? "VIP" : "Star"}</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => void handleToggleStatus()}
-                                        className="rounded-full border border-[var(--border-hover)] px-3 py-1 font-mono-code text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-accent"
-                                    >
-                                        {activeThread.status === "open" ? "Close" : "Reopen"}
-                                    </button>
+                                <div className="flex shrink-0 items-center gap-1">
                                     {!confirmDelete ? (
-                                        <button
-                                            type="button"
-                                            onClick={() => setConfirmDelete(true)}
-                                            className="rounded-full border border-rose-500/35 px-3 py-1 font-mono-code text-[10px] font-semibold uppercase tracking-[0.1em] text-rose-400 transition-colors hover:bg-rose-500/10"
-                                        >
-                                            Delete
-                                        </button>
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() => void handleToggleStar(activeThread)}
+                                                aria-label={activeThread.starred ? "Remove VIP star" : "Star as VIP"}
+                                                title={activeThread.starred ? "Remove VIP star" : "Star / pin as VIP"}
+                                                className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
+                                                    activeThread.starred
+                                                        ? "bg-amber-400/15 text-amber-400"
+                                                        : "text-[var(--text-secondary)] hover:bg-[var(--surface-recessed)] hover:text-amber-400"
+                                                }`}
+                                            >
+                                                <svg
+                                                    width={16}
+                                                    height={16}
+                                                    viewBox="0 0 24 24"
+                                                    fill={activeThread.starred ? "currentColor" : "none"}
+                                                    stroke="currentColor"
+                                                    strokeWidth="2"
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                >
+                                                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                                                </svg>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => void handleToggleStatus()}
+                                                title={activeThread.status === "open" ? "Close chat" : "Reopen chat"}
+                                                className="rounded-full border border-[var(--border-hover)] px-2.5 py-1 font-mono-code text-[9.5px] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-accent"
+                                            >
+                                                {activeThread.status === "open" ? "Close" : "Open"}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setConfirmDelete(true)}
+                                                aria-label="Delete conversation"
+                                                title="Delete conversation"
+                                                className="flex h-9 w-9 items-center justify-center rounded-full text-rose-400/90 transition-colors hover:bg-rose-500/12"
+                                            >
+                                                <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                    <path d="M3 6h18" />
+                                                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                                                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                                                </svg>
+                                            </button>
+                                        </>
                                     ) : (
-                                        <div className="flex items-center gap-1.5">
+                                        <div className="flex items-center gap-1">
                                             <button
                                                 type="button"
                                                 onClick={() => void handleDeleteThread()}
-                                                className="rounded-full bg-rose-500 px-3 py-1 font-mono-code text-[10px] font-bold uppercase tracking-[0.1em] text-white"
+                                                className="rounded-full bg-rose-500 px-2.5 py-1 font-mono-code text-[10px] font-bold uppercase text-white"
                                             >
-                                                Confirm
+                                                Delete
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => setConfirmDelete(false)}
-                                                className="rounded-full border border-[var(--border-hover)] px-2.5 py-1 font-mono-code text-[10px]"
+                                                className="rounded-full border border-[var(--border-hover)] px-2 py-1 font-mono-code text-[10px]"
                                             >
-                                                Cancel
+                                                No
                                             </button>
                                         </div>
                                     )}
                                 </div>
                             </div>
 
-                            {/* Message Stream */}
+                            {/* Compact Admin-Only IP Tracker Strip (Active highlighted, older IPs dimmed "off light") */}
+                            {(() => {
+                                const ips =
+                                    activeThread.ipHistory && activeThread.ipHistory.length > 0
+                                        ? activeThread.ipHistory
+                                        : activeThread.ip
+                                          ? [{ ip: activeThread.ip, ua: activeThread.ua, lastSeenAt: activeThread.updatedAt }]
+                                          : [];
+                                if (ips.length === 0) return null;
+                                const copyIp = (ipVal: string) => {
+                                    void navigator.clipboard
+                                        ?.writeText(ipVal)
+                                        .then(() => notify(`Copied IP: ${ipVal}`))
+                                        .catch(() => {});
+                                };
+                                return (
+                                    <div className="studio-scroll flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--border-color)]/60 bg-[var(--bg-primary)]/45 px-3 py-1.5 sm:px-4">
+                                        <span
+                                            className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono-code text-[9px] font-bold uppercase tracking-[0.08em] ${
+                                                ips.length > 1
+                                                    ? "bg-amber-400/15 text-amber-400"
+                                                    : "bg-[var(--surface-recessed)] text-[var(--text-muted)]"
+                                            }`}
+                                        >
+                                            {ips.length > 1 ? `${ips.length} IPs` : "IP"}
+                                        </span>
+                                        {ips.map((entry, idx) => {
+                                            const isActive = idx === 0;
+                                            const seen = formatChatTime(entry.lastSeenAt);
+                                            const titleText = `${isActive ? "Active IP" : "Previous IP"} · Last seen ${seen.shortDate} ${seen.time}${entry.ua ? ` · ${entry.ua}` : ""} (click to copy)`;
+                                            return (
+                                                <button
+                                                    key={entry.ip}
+                                                    type="button"
+                                                    title={titleText}
+                                                    onClick={() => copyIp(entry.ip)}
+                                                    className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-[3px] font-mono-code text-[10px] tabular-nums transition-all ${
+                                                        isActive
+                                                            ? "border-emerald-400/60 bg-emerald-500/15 font-semibold text-emerald-300 shadow-[0_0_12px_-4px_rgba(52,211,153,0.65)]"
+                                                            : "border-[var(--border-color)]/70 bg-[var(--bg-card-solid)]/60 text-[var(--text-muted)]/60 opacity-55 hover:opacity-90"
+                                                    }`}
+                                                >
+                                                    <span
+                                                        aria-hidden="true"
+                                                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                                            isActive
+                                                                ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.95)]"
+                                                                : "bg-[var(--text-muted)]/45"
+                                                        }`}
+                                                    />
+                                                    <span>{entry.ip}</span>
+                                                    {!isActive && seen.rel && (
+                                                        <span className="text-[8.5px] opacity-75">
+                                                            · {seen.rel}
+                                                        </span>
+                                                    )}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                );
+                            })()}
+
+                            {/* Grouped Messenger Stream */}
                             <div className="relative min-h-0 flex-1 overflow-hidden">
                                 <div
                                     ref={scrollRef}
                                     onScroll={handleStreamScroll}
-                                    className="studio-scroll flex h-full flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-4"
+                                    className="studio-scroll flex h-full flex-col overflow-y-auto overscroll-contain px-3.5 py-3"
                                 >
                                     {loadingMsgs ? (
                                         <p className="my-auto text-center font-mono-code text-xs text-[var(--text-muted)]">
@@ -832,69 +974,111 @@ export default function AdminLiveChatTab({
                                             No messages in this conversation yet.
                                         </p>
                                     ) : (
-                                        messages.map((m) => {
+                                        messages.map((m, idx) => {
                                             const isAdmin = m.sender === "admin";
+                                            const prev = messages[idx - 1];
+                                            const next = messages[idx + 1];
+                                            const samePrev = prev?.sender === m.sender;
+                                            const sameNext = next?.sender === m.sender;
+                                            const gapPrevMin = prev
+                                                ? (new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime()) / 60000
+                                                : 999;
+                                            const gapNextMin = next
+                                                ? (new Date(next.createdAt).getTime() - new Date(m.createdAt).getTime()) / 60000
+                                                : 999;
+                                            const isGroupStart = !samePrev || gapPrevMin > 5;
+                                            const isGroupEnd = !sameNext || gapNextMin > 5;
+                                            const emojiBig = !m.imageUrl && isEmojiOnly(m.text);
                                             const stamp = formatChatTime(m.createdAt);
+
                                             return (
                                                 <div
                                                     key={m.id}
-                                                    className={`flex flex-col ${
-                                                        isAdmin ? "items-end" : "items-start"
+                                                    className={`flex flex-col ${isAdmin ? "items-end" : "items-start"} ${
+                                                        isGroupStart ? "mt-2.5 first:mt-0" : "mt-[3px]"
                                                     }`}
                                                 >
-                                                    <span className="mb-1 px-1 font-mono-code text-[9px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                                                        {isAdmin ? "You" : activeThread.name}
-                                                    </span>
-                                                    <div
-                                                        className={`max-w-[78%] overflow-hidden rounded-2xl ${
-                                                            m.imageUrl && !m.text
-                                                                ? "p-1.5"
-                                                                : "px-3.5 py-2.5"
-                                                        } ${
-                                                            isAdmin
-                                                                ? "rounded-br-sm"
-                                                                : "rounded-bl-sm border border-[var(--border-hover)] bg-[var(--surface-recessed)] text-[var(--text-primary)]"
-                                                        }`}
-                                                        style={
-                                                            isAdmin
-                                                                ? {
-                                                                      backgroundColor: "var(--accent)",
-                                                                      color: "var(--accent-fg)",
-                                                                  }
-                                                                : undefined
-                                                        }
-                                                    >
-                                                        {m.imageUrl && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setLightboxUrl(m.imageUrl!)}
-                                                                className={`block w-full overflow-hidden rounded-xl focus:outline-none ${
-                                                                    m.text ? "mb-2" : ""
-                                                                }`}
-                                                                aria-label="Open attached image"
-                                                            >
-                                                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                                <img
-                                                                    src={m.imageUrl}
-                                                                    alt="Chat attachment"
-                                                                    onLoad={() => {
-                                                                        if (nearBottomRef.current) {
-                                                                            jumpToBottom("instant");
-                                                                        }
-                                                                    }}
-                                                                    className="max-h-64 w-full max-w-[280px] rounded-xl object-cover transition-transform duration-150 hover:scale-[1.02]"
-                                                                />
-                                                            </button>
+                                                    <div className={`flex max-w-[82%] items-end gap-2 ${isAdmin ? "flex-row-reverse" : "flex-row"}`}>
+                                                        {!isAdmin && (
+                                                            <div className="w-6 shrink-0">
+                                                                {isGroupEnd && (
+                                                                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--surface-recessed)] font-heading text-[8.5px] font-extrabold text-[var(--text-secondary)]">
+                                                                        {initialsOf(activeThread.name)}
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         )}
-                                                        {m.text && (
-                                                            <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed">
-                                                                {m.text}
-                                                            </p>
-                                                        )}
+
+                                                        <div
+                                                            className={`overflow-hidden ${
+                                                                emojiBig
+                                                                    ? "px-1 py-0.5 text-[28px] leading-tight"
+                                                                    : m.imageUrl && !m.text
+                                                                      ? "rounded-[18px] p-1"
+                                                                      : `rounded-[18px] px-3.5 py-2 text-[14px] leading-[1.42] ${
+                                                                            isAdmin
+                                                                                ? isGroupEnd
+                                                                                    ? "rounded-br-[5px]"
+                                                                                    : "rounded-br-[10px]"
+                                                                                : isGroupEnd
+                                                                                  ? "rounded-bl-[5px]"
+                                                                                  : "rounded-bl-[10px]"
+                                                                        }`
+                                                            } ${
+                                                                emojiBig
+                                                                    ? ""
+                                                                    : isAdmin
+                                                                      ? ""
+                                                                      : "bg-[var(--surface-recessed)] text-[var(--text-primary)]"
+                                                            }`}
+                                                            style={
+                                                                !emojiBig && isAdmin
+                                                                    ? {
+                                                                          backgroundColor: "var(--accent)",
+                                                                          color: "var(--accent-fg)",
+                                                                      }
+                                                                    : undefined
+                                                            }
+                                                        >
+                                                            {m.imageUrl && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setLightboxUrl(m.imageUrl!)}
+                                                                    className={`block w-full overflow-hidden rounded-2xl focus:outline-none ${
+                                                                        m.text ? "mb-1.5" : ""
+                                                                    }`}
+                                                                    aria-label="Open attached image"
+                                                                >
+                                                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                                    <img
+                                                                        src={m.imageUrl}
+                                                                        alt="Chat attachment"
+                                                                        onLoad={() => {
+                                                                            if (nearBottomRef.current) {
+                                                                                jumpToBottom("instant");
+                                                                            }
+                                                                        }}
+                                                                        className="max-h-60 w-full max-w-[260px] rounded-2xl object-cover"
+                                                                    />
+                                                                </button>
+                                                            )}
+                                                            {m.text && (
+                                                                <p className="whitespace-pre-wrap break-words">
+                                                                    {m.text}
+                                                                </p>
+                                                            )}
+                                                        </div>
                                                     </div>
-                                                    <span className="mt-1 px-1 font-mono-code text-[9px] text-[var(--text-muted)]">
-                                                        {stamp.shortDate} · {stamp.time} BST
-                                                    </span>
+
+                                                    {isGroupEnd && (
+                                                        <span
+                                                            className={`mt-1 text-[10px] text-[var(--text-muted)] ${
+                                                                isAdmin ? "pr-1" : "pl-9"
+                                                            }`}
+                                                        >
+                                                            {stamp.shortDate} · {stamp.time}
+                                                        </span>
+                                                    )}
                                                 </div>
                                             );
                                         })
@@ -905,31 +1089,33 @@ export default function AdminLiveChatTab({
                                     <button
                                         type="button"
                                         onClick={() => jumpToBottom("smooth")}
-                                        className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--border-hover)] bg-[var(--bg-card-solid)]/95 px-3 py-1.5 font-mono-code text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-primary)] shadow-lg backdrop-blur-sm transition-colors hover:border-[var(--accent)] hover:text-accent"
+                                        className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--border-hover)] bg-[var(--bg-card-solid)] px-3 py-1.5 font-mono-code text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-primary)] shadow-lg"
                                     >
                                         <span>↓ Latest</span>
                                     </button>
                                 )}
                             </div>
 
-                            {/* Reply Composer — Image Attach + Voice Typing (EN/BN) + Capsule Input */}
+                            {/* Reply Composer — sits flush right above keyboard */}
                             <form
                                 onSubmit={handleSendReply}
-                                className="flex shrink-0 flex-col gap-2 border-t border-[var(--border-color)]/80 bg-[var(--bg-card-solid)] px-3 pb-3 pt-2.5 sm:px-3.5"
+                                className={`flex shrink-0 flex-col gap-1.5 border-t border-[var(--border-color)]/75 bg-[var(--bg-card-solid)] px-2.5 pt-2 sm:px-3.5 lg:pb-3 ${
+                                    vv.keyboardOpen ? "pb-2" : "pb-[max(10px,env(safe-area-inset-bottom))]"
+                                }`}
                             >
                                 {composerErr && (
-                                    <p className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-400">
+                                    <p className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1 text-[11px] text-rose-400">
                                         {composerErr}
                                     </p>
                                 )}
 
                                 {pendingImg && (
-                                    <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-color)] bg-[var(--surface-recessed)] p-2">
+                                    <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--surface-recessed)] p-1.5">
                                         {/* eslint-disable-next-line @next/next/no-img-element */}
                                         <img
                                             src={pendingImg.previewUrl}
                                             alt={pendingImg.name}
-                                            className="h-11 w-11 shrink-0 rounded-xl object-cover"
+                                            className="h-10 w-10 shrink-0 rounded-xl object-cover"
                                         />
                                         <div className="min-w-0 flex-1">
                                             <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
@@ -962,14 +1148,14 @@ export default function AdminLiveChatTab({
                                     }}
                                 />
 
-                                <div className="flex w-full min-w-0 items-end gap-2">
+                                <div className="flex w-full min-w-0 items-end gap-1.5">
                                     <button
                                         type="button"
                                         disabled={sending || uploadingImg}
                                         onClick={() => fileInputRef.current?.click()}
                                         title="Attach image"
                                         aria-label="Attach image"
-                                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-all hover:bg-[var(--accent-soft)] hover:text-accent active:scale-90 disabled:opacity-40"
+                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-all hover:bg-[var(--accent-soft)] hover:text-accent active:scale-90 disabled:opacity-40"
                                     >
                                         <svg width={19} height={19} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                             <rect width="18" height="18" x="3" y="3" rx="3" ry="3" />
@@ -978,12 +1164,15 @@ export default function AdminLiveChatTab({
                                         </svg>
                                     </button>
 
-                                    <div className="flex min-h-[40px] min-w-0 flex-1 items-end gap-0.5 rounded-[22px] border border-[var(--border-color)] bg-[var(--bg-primary)] py-[4px] pl-3.5 pr-[4px] transition-colors duration-150 focus-within:border-[var(--accent)]/60">
+                                    <div className="flex min-h-[38px] min-w-0 flex-1 items-end gap-0.5 rounded-[22px] border border-[var(--border-color)] bg-[var(--bg-primary)] py-[3px] pl-3.5 pr-[3px] transition-colors duration-150 focus-within:border-[var(--accent)]/60">
                                         <textarea
                                             ref={inputRef}
                                             rows={1}
                                             maxLength={1500}
                                             value={reply}
+                                            onFocus={() => {
+                                                setTimeout(() => jumpToBottom("instant"), 120);
+                                            }}
                                             onChange={(e) => setReply(e.target.value)}
                                             onPaste={(e) => {
                                                 const items = e.clipboardData?.items;
@@ -1004,16 +1193,16 @@ export default function AdminLiveChatTab({
                                             placeholder={
                                                 voice.listening
                                                     ? "Listening..."
-                                                    : `Reply to ${activeThread.name}...`
+                                                    : "Message..."
                                             }
-                                            className="composer-input studio-scroll max-h-28 min-h-[24px] min-w-0 flex-1 resize-none border-0 bg-transparent py-[4px] text-[16px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/85 sm:text-[13px]"
+                                            className="composer-input studio-scroll max-h-[108px] min-h-[24px] min-w-0 flex-1 resize-none border-0 bg-transparent py-[4px] text-[16px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/85 sm:text-[13.5px]"
                                         />
 
                                         <button
                                             type="button"
                                             onClick={voice.toggleLang}
                                             title="Switch voice typing language (EN / BN)"
-                                            className="flex h-[30px] shrink-0 items-center justify-center rounded-full px-2 font-mono-code text-[9.5px] font-bold tracking-wide text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-recessed)] hover:text-accent"
+                                            className="flex h-[30px] shrink-0 items-center justify-center rounded-full px-1.5 font-mono-code text-[9.5px] font-bold tracking-wide text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-recessed)] hover:text-accent"
                                         >
                                             {voice.lang === "en-US" ? "EN" : "BN"}
                                         </button>
@@ -1041,7 +1230,7 @@ export default function AdminLiveChatTab({
                                         type="submit"
                                         disabled={!canSend}
                                         aria-label="Send reply"
-                                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all duration-150 active:scale-90 disabled:cursor-default disabled:bg-[var(--surface-recessed)] disabled:text-[var(--text-muted)]/55 disabled:shadow-none"
+                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all duration-150 active:scale-90 disabled:cursor-default disabled:bg-[var(--surface-recessed)] disabled:text-[var(--text-muted)]/55 disabled:shadow-none"
                                         style={
                                             canSend
                                                 ? {

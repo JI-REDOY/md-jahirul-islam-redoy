@@ -4,6 +4,7 @@ import { getClientMeta } from "@/lib/auth";
 import { sendLiveChatAlert } from "@/lib/telegram";
 import {
     authorizeVisitorToken,
+    buildIpHistoryList,
     checkChatRateLimit,
     createThreadCredentials,
     ensureChatIndexes,
@@ -86,6 +87,29 @@ export async function POST(req: NextRequest) {
         const msgRes = await db.collection(COLLECTIONS.chatMessages).insertOne(msgDoc);
 
         let tokenToReturn = headerToken;
+        const nextIpHistory = buildIpHistoryList(
+            existing.ipHistory,
+            { ip, ua, lastSeenAt: now }
+        );
+        // Ensure legacy single-IP threads retain their previous IP as dimmed history!
+        const mergedIpHistory =
+            typeof existing.ip === "string" && existing.ip.trim()
+                ? buildIpHistoryList(nextIpHistory, {
+                      ip: existing.ip,
+                      ua: typeof existing.ua === "string" ? existing.ua : undefined,
+                      lastSeenAt:
+                          existing.updatedAt instanceof Date
+                              ? existing.updatedAt
+                              : String(existing.updatedAt || existing.createdAt || ""),
+                  })
+                : nextIpHistory;
+        // Put the brand-new sender IP first as active (in case timestamps tie)
+        const orderedIpHistory = buildIpHistoryList(mergedIpHistory, {
+            ip,
+            ua,
+            lastSeenAt: now,
+        });
+
         const updateSet: Record<string, unknown> = {
             name,
             email: normalizedEmail,
@@ -96,6 +120,7 @@ export async function POST(req: NextRequest) {
             updatedAt: now,
             ip,
             ua,
+            ipHistory: orderedIpHistory,
         };
 
         const updateOps: Record<string, unknown> = {
@@ -175,6 +200,7 @@ export async function POST(req: NextRequest) {
         unreadByVisitor: 0,
         ip,
         ua,
+        ipHistory: [{ ip, ua: ua.slice(0, 140), lastSeenAt: now }],
         createdAt: now,
         updatedAt: now,
     };

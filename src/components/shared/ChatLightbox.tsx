@@ -25,7 +25,7 @@ export default function ChatLightbox({
             role="dialog"
             aria-modal="true"
             aria-label="Image preview"
-            className="fixed inset-0 z-[180] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[190] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
             onClick={onClose}
         >
             <div

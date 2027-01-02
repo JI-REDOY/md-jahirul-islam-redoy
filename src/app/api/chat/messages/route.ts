@@ -4,6 +4,7 @@ import { getClientMeta } from "@/lib/auth";
 import { sendLiveChatAlert } from "@/lib/telegram";
 import {
     authorizeVisitorToken,
+    buildIpHistoryList,
     checkChatRateLimit,
     cleanupThreadImages,
     ensureChatIndexes,
@@ -100,7 +101,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Missing chat session token." }, { status: 401 });
     }
 
-    const { ip } = getClientMeta(req);
+    const { ip, ua } = getClientMeta(req);
     const allowed = await checkChatRateLimit(`msg:${ip}`, 20, 60 * 1000);
     if (!allowed) {
         return NextResponse.json(
@@ -152,6 +153,22 @@ export async function POST(req: NextRequest) {
     }
 
     const insertRes = await db.collection(COLLECTIONS.chatMessages).insertOne(msgDoc);
+    // Keep track of every unique IP sending under this email (index 0 = active latest IP)
+    const seedHistory = buildIpHistoryList(
+        thread.ipHistory,
+        typeof thread.ip === "string" && thread.ip.trim()
+            ? {
+                  ip: thread.ip,
+                  ua: typeof thread.ua === "string" ? thread.ua : undefined,
+                  lastSeenAt:
+                      thread.updatedAt instanceof Date
+                          ? thread.updatedAt
+                          : String(thread.updatedAt || thread.createdAt || ""),
+              }
+            : undefined
+    );
+    const nextIpHistory = buildIpHistoryList(seedHistory, { ip, ua, lastSeenAt: now });
+
     await db.collection(COLLECTIONS.chatThreads).updateOne(
         { threadId },
         {
@@ -161,6 +178,9 @@ export async function POST(req: NextRequest) {
                 lastSender: "visitor",
                 unreadByVisitor: 0,
                 updatedAt: now,
+                ip,
+                ua,
+                ipHistory: nextIpHistory,
             },
             $inc: { unreadByAdmin: 1 },
         }

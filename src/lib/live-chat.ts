@@ -4,6 +4,12 @@ import { z } from "zod";
 import { COLLECTIONS, getDb, isDbConfigured } from "./db";
 import { deleteFromCloudinary, isCloudinaryConfigured } from "./cloudinary";
 
+export interface ChatIpEntry {
+    ip: string;
+    ua?: string;
+    lastSeenAt: string;
+}
+
 export interface PublicChatThread {
     threadId: string;
     name: string;
@@ -16,6 +22,7 @@ export interface PublicChatThread {
     unreadByVisitor: number;
     ip?: string;
     ua?: string;
+    ipHistory?: ChatIpEntry[];
     createdAt: string;
     updatedAt: string;
 }
@@ -85,6 +92,64 @@ export const visitorSendSchema = z
 
 export function normalizeChatEmail(raw: string): string {
     return raw.trim().toLowerCase();
+}
+
+export interface StoredIpEntry {
+    ip: string;
+    ua?: string;
+    lastSeenAt: Date | string;
+}
+
+/**
+ * Returns a deduplicated list of visitor IPs ordered newest-first (index 0 = active/latest IP).
+ */
+export function buildIpHistoryList(
+    existing: unknown,
+    latest?: { ip?: string; ua?: string; lastSeenAt?: Date | string }
+): StoredIpEntry[] {
+    const map = new Map<string, StoredIpEntry>();
+
+    const pushEntry = (ipRaw: unknown, uaRaw: unknown, seenRaw: unknown) => {
+        const ip = typeof ipRaw === "string" ? ipRaw.trim() : "";
+        if (!ip) return;
+        const seenDate =
+            seenRaw instanceof Date
+                ? seenRaw
+                : seenRaw
+                  ? new Date(String(seenRaw))
+                  : new Date(0);
+        const validDate = Number.isNaN(seenDate.getTime()) ? new Date(0) : seenDate;
+        const ua = typeof uaRaw === "string" && uaRaw.trim() ? uaRaw.trim().slice(0, 140) : undefined;
+        const prev = map.get(ip);
+        if (!prev) {
+            map.set(ip, { ip, ua, lastSeenAt: validDate });
+            return;
+        }
+        const prevTime = prev.lastSeenAt instanceof Date ? prev.lastSeenAt.getTime() : new Date(prev.lastSeenAt).getTime();
+        if (validDate.getTime() >= prevTime) {
+            map.set(ip, { ip, ua: ua || prev.ua, lastSeenAt: validDate });
+        }
+    };
+
+    if (Array.isArray(existing)) {
+        for (const item of existing) {
+            if (item && typeof item === "object") {
+                const e = item as Record<string, unknown>;
+                pushEntry(e.ip, e.ua, e.lastSeenAt);
+            }
+        }
+    }
+    if (latest?.ip) {
+        pushEntry(latest.ip, latest.ua, latest.lastSeenAt || new Date());
+    }
+
+    return Array.from(map.values())
+        .sort((a, b) => {
+            const ta = a.lastSeenAt instanceof Date ? a.lastSeenAt.getTime() : new Date(a.lastSeenAt).getTime();
+            const tb = b.lastSeenAt instanceof Date ? b.lastSeenAt.getTime() : new Date(b.lastSeenAt).getTime();
+            return tb - ta;
+        })
+        .slice(0, 15);
 }
 
 export function messagePreviewText(text: string, imageUrl?: string): string {
@@ -276,8 +341,15 @@ export async function mergeDuplicateEmailThreads(db: Db): Promise<void> {
                 const mergedIdsSet = new Set<string>();
                 const tokenEntries: VisitorTokenEntry[] = [];
                 const seenEntryHashes = new Set<string>();
+                let combinedIps: StoredIpEntry[] = [];
 
                 const collectFrom = (d: Record<string, unknown>) => {
+                    combinedIps = buildIpHistoryList(
+                        [...combinedIps, ...(Array.isArray(d.ipHistory) ? d.ipHistory : [])],
+                        typeof d.ip === "string" && d.ip.trim()
+                            ? { ip: d.ip, ua: typeof d.ua === "string" ? d.ua : undefined, lastSeenAt: d.updatedAt instanceof Date ? d.updatedAt : String(d.updatedAt || d.createdAt || "") }
+                            : undefined
+                    );
                     if (typeof d.visitorTokenHash === "string" && d.visitorTokenHash) {
                         tokenHashSet.add(d.visitorTokenHash);
                     }
@@ -381,6 +453,13 @@ export async function mergeDuplicateEmailThreads(db: Db): Promise<void> {
                             visitorTokenHashes: Array.from(tokenHashSet).slice(-10),
                             visitorTokens: tokenEntries.slice(-10),
                             mergedFromThreadIds: Array.from(mergedIdsSet).slice(-20),
+                            ...(combinedIps.length > 0
+                                ? {
+                                      ip: combinedIps[0].ip,
+                                      ua: combinedIps[0].ua || primary.ua || "",
+                                      ipHistory: combinedIps,
+                                  }
+                                : {}),
                             createdAt: earliestDate,
                             updatedAt: latestDate,
                         },
@@ -427,8 +506,26 @@ export function toThreadDTO(
     };
     if (includeMeta) {
         base.starred = Boolean(doc.starred);
-        base.ip = String(doc.ip || "");
-        base.ua = String(doc.ua || "");
+        const history = buildIpHistoryList(
+            doc.ipHistory,
+            typeof doc.ip === "string" && doc.ip.trim()
+                ? {
+                      ip: doc.ip,
+                      ua: typeof doc.ua === "string" ? doc.ua : undefined,
+                      lastSeenAt: updatedAt,
+                  }
+                : undefined
+        );
+        base.ip = history[0]?.ip || String(doc.ip || "");
+        base.ua = history[0]?.ua || String(doc.ua || "");
+        base.ipHistory = history.map((h) => ({
+            ip: h.ip,
+            ...(h.ua ? { ua: h.ua } : {}),
+            lastSeenAt:
+                h.lastSeenAt instanceof Date
+                    ? h.lastSeenAt.toISOString()
+                    : String(h.lastSeenAt || updatedAt),
+        }));
     }
     return base;
 }

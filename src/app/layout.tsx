@@ -55,6 +55,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const viewport: Viewport = {
     width: "device-width",
     initialScale: 1,
+    interactiveWidget: "resizes-content",
     themeColor: [
         { media: "(prefers-color-scheme: dark)", color: "#0d0507" },
         { media: "(prefers-color-scheme: light)", color: "#f8f3f3" },
