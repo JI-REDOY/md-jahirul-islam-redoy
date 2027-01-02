@@ -1,12 +1,15 @@
 import crypto from "node:crypto";
+import type { Db } from "mongodb";
 import { z } from "zod";
 import { COLLECTIONS, getDb, isDbConfigured } from "./db";
+import { deleteFromCloudinary, isCloudinaryConfigured } from "./cloudinary";
 
 export interface PublicChatThread {
     threadId: string;
     name: string;
     email: string;
     status: "open" | "closed";
+    starred?: boolean;
     lastMessageText: string;
     lastSender: "visitor" | "admin";
     unreadByAdmin: number;
@@ -22,36 +25,162 @@ export interface ChatMessageDTO {
     threadId: string;
     sender: "visitor" | "admin";
     text: string;
+    imageUrl?: string;
+    imageWidth?: number;
+    imageHeight?: number;
     createdAt: string;
 }
 
-export const startChatSchema = z.object({
-    name: z.string().trim().min(2, "Please enter your name.").max(60, "Name is too long."),
-    email: z.string().trim().email("Please enter a valid email address.").max(120),
-    message: z.string().trim().min(1, "Please write a message.").max(1500, "Message is too long."),
-});
+export interface VisitorTokenEntry {
+    hash: string;
+    since?: Date | string | null;
+}
 
-export const chatMessageSchema = z.object({
-    text: z.string().trim().min(1, "Message cannot be empty.").max(1500, "Message is too long."),
-});
+const safeChatImageUrl = z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+        (v) =>
+            v === "" ||
+            v.startsWith("https://res.cloudinary.com/") ||
+            v.startsWith("/"),
+        { message: "Invalid image URL." }
+    )
+    .optional();
 
-export const visitorSendSchema = z.object({
-    threadId: z.string().trim().min(8).max(80),
-    text: z.string().trim().min(1, "Message cannot be empty.").max(1500, "Message is too long."),
-});
+export const startChatSchema = z
+    .object({
+        name: z.string().trim().min(2, "Please enter your name.").max(60, "Name is too long."),
+        email: z.string().trim().email("Please enter a valid email address.").max(120),
+        message: z.string().trim().max(1500, "Message is too long.").optional().default(""),
+    })
+    .refine((d) => d.message.trim().length > 0, {
+        message: "Please write a message.",
+        path: ["message"],
+    });
+
+export const chatMessageSchema = z
+    .object({
+        text: z.string().trim().max(1500, "Message is too long.").optional().default(""),
+        imageUrl: safeChatImageUrl,
+        imageWidth: z.number().int().positive().max(4000).optional(),
+        imageHeight: z.number().int().positive().max(4000).optional(),
+    })
+    .refine((d) => d.text.trim().length > 0 || Boolean(d.imageUrl?.trim()), {
+        message: "Message or image is required.",
+    });
+
+export const visitorSendSchema = z
+    .object({
+        threadId: z.string().trim().min(8).max(80),
+        text: z.string().trim().max(1500, "Message is too long.").optional().default(""),
+        imageUrl: safeChatImageUrl,
+        imageWidth: z.number().int().positive().max(4000).optional(),
+        imageHeight: z.number().int().positive().max(4000).optional(),
+    })
+    .refine((d) => d.text.trim().length > 0 || Boolean(d.imageUrl?.trim()), {
+        message: "Message or image is required.",
+    });
+
+export function normalizeChatEmail(raw: string): string {
+    return raw.trim().toLowerCase();
+}
+
+export function messagePreviewText(text: string, imageUrl?: string): string {
+    const clean = text.trim();
+    if (clean) return clean.slice(0, 180);
+    if (imageUrl && imageUrl.trim()) return "📷 Photo";
+    return "";
+}
+
+export function extractChatCloudinaryPublicId(imageUrl?: string): string | null {
+    if (!imageUrl || !imageUrl.startsWith("https://res.cloudinary.com/")) return null;
+    const match = imageUrl.match(/\/upload\/(?:v\d+\/)?(ji-redoy-portfolio\/live-chat\/[^.?#]+?)(?:\.[a-z0-9]+)?(?:[?#]|$)/i);
+    return match?.[1] || null;
+}
+
+export async function cleanupThreadImages(db: Db, threadId: string): Promise<void> {
+    if (!isCloudinaryConfigured()) return;
+    try {
+        const docs = await db
+            .collection(COLLECTIONS.chatMessages)
+            .find({ threadId, imageUrl: { $exists: true, $ne: "" } }, { projection: { imageUrl: 1 } })
+            .toArray();
+        const ids = Array.from(
+            new Set(
+                docs
+                    .map((d) => extractChatCloudinaryPublicId(typeof d.imageUrl === "string" ? d.imageUrl : undefined))
+                    .filter((v): v is string => Boolean(v))
+            )
+        );
+        if (ids.length === 0) return;
+        await Promise.allSettled(ids.map((id) => deleteFromCloudinary(id, "image")));
+    } catch {
+        // non-blocking cleanup
+    }
+}
 
 export function hashVisitorToken(rawToken: string): string {
     const pepper = process.env.SESSION_SECRET?.trim() || "live-chat-token-pepper";
     return crypto.createHmac("sha256", pepper).update(rawToken).digest("hex");
 }
 
+function hashesMatch(candidateHex: string, storedHex: string): boolean {
+    if (!candidateHex || !storedHex) return false;
+    try {
+        const a = Buffer.from(candidateHex, "hex");
+        const b = Buffer.from(storedHex, "hex");
+        if (a.length === 0 || a.length !== b.length) return false;
+        return crypto.timingSafeEqual(a, b);
+    } catch {
+        return false;
+    }
+}
+
 export function verifyVisitorToken(rawToken: string, storedHash: string): boolean {
     if (!rawToken || !storedHash) return false;
+    return hashesMatch(hashVisitorToken(rawToken), storedHash);
+}
+
+/**
+ * Checks a visitor token against the primary hash AND any merged/secondary device tokens.
+ * Primary/legacy owners see the full history; secondary tokens issued without proof of ownership
+ * only see messages created from their `since` timestamp onward (preventing email-guessing leaks).
+ */
+export function authorizeVisitorToken(
+    rawToken: string,
+    thread: Record<string, unknown>
+): { ok: true; since?: Date } | { ok: false } {
+    if (!rawToken) return { ok: false };
     const candidate = hashVisitorToken(rawToken);
-    const a = Buffer.from(candidate, "hex");
-    const b = Buffer.from(storedHash, "hex");
-    if (a.length !== b.length) return false;
-    return crypto.timingSafeEqual(a, b);
+
+    const primaryHash = typeof thread.visitorTokenHash === "string" ? thread.visitorTokenHash : "";
+    if (primaryHash && hashesMatch(candidate, primaryHash)) {
+        return { ok: true };
+    }
+
+    const legacyHashes = Array.isArray(thread.visitorTokenHashes)
+        ? (thread.visitorTokenHashes as unknown[])
+        : [];
+    for (const h of legacyHashes) {
+        if (typeof h === "string" && hashesMatch(candidate, h)) {
+            return { ok: true };
+        }
+    }
+
+    const entries = Array.isArray(thread.visitorTokens)
+        ? (thread.visitorTokens as VisitorTokenEntry[])
+        : [];
+    for (const entry of entries) {
+        if (entry && typeof entry.hash === "string" && hashesMatch(candidate, entry.hash)) {
+            if (!entry.since) return { ok: true };
+            const d = entry.since instanceof Date ? entry.since : new Date(String(entry.since));
+            return Number.isNaN(d.getTime()) ? { ok: true } : { ok: true, since: d };
+        }
+    }
+
+    return { ok: false };
 }
 
 export function createThreadCredentials(): {
@@ -68,6 +197,16 @@ export function createThreadCredentials(): {
     };
 }
 
+export async function findThreadByIdOrMerged(
+    db: Db,
+    threadId: string
+): Promise<Record<string, unknown> | null> {
+    const doc = await db.collection(COLLECTIONS.chatThreads).findOne({
+        $or: [{ threadId }, { mergedFromThreadIds: threadId }],
+    });
+    return (doc as Record<string, unknown> | null) ?? null;
+}
+
 let indexesEnsured = false;
 
 export async function ensureChatIndexes(): Promise<void> {
@@ -77,12 +216,189 @@ export async function ensureChatIndexes(): Promise<void> {
         const db = await getDb();
         await Promise.all([
             db.collection(COLLECTIONS.chatThreads).createIndex({ threadId: 1 }, { unique: true }),
+            db.collection(COLLECTIONS.chatThreads).createIndex({ email: 1, updatedAt: -1 }),
+            db.collection(COLLECTIONS.chatThreads).createIndex({ mergedFromThreadIds: 1 }),
+            db.collection(COLLECTIONS.chatThreads).createIndex({ starred: -1, updatedAt: -1 }),
             db.collection(COLLECTIONS.chatThreads).createIndex({ updatedAt: -1 }),
             db.collection(COLLECTIONS.chatMessages).createIndex({ threadId: 1, createdAt: 1 }),
         ]);
     } catch {
         indexesEnsured = false;
     }
+}
+
+let mergeInFlight: Promise<void> | null = null;
+
+/**
+ * Idempotently merges any duplicate live-chat threads that share the same normalized email.
+ * Zero messages are lost: all messages are re-pointed to the newest thread, tokens & old threadIds
+ * are preserved on `primary` so open visitor tabs continue syncing seamlessly.
+ */
+export async function mergeDuplicateEmailThreads(db: Db): Promise<void> {
+    if (mergeInFlight) {
+        await mergeInFlight;
+        return;
+    }
+    mergeInFlight = (async () => {
+        try {
+            const all = (await db
+                .collection(COLLECTIONS.chatThreads)
+                .find({})
+                .sort({ updatedAt: -1 })
+                .limit(500)
+                .toArray()) as Array<Record<string, unknown>>;
+
+            const byEmail = new Map<string, Array<Record<string, unknown>>>();
+            for (const doc of all) {
+                const email = normalizeChatEmail(String(doc.email || ""));
+                if (!email) continue;
+                const bucket = byEmail.get(email);
+                if (bucket) bucket.push(doc);
+                else byEmail.set(email, [doc]);
+            }
+
+            for (const [email, group] of byEmail.entries()) {
+                if (group.length < 2) continue;
+
+                // group is already sorted newest updatedAt first
+                const primary = group[0];
+                const primaryId = String(primary.threadId || "");
+                if (!primaryId) continue;
+
+                const dups = group.slice(1);
+                const dupIds = dups
+                    .map((d) => String(d.threadId || ""))
+                    .filter((id) => id && id !== primaryId);
+                if (dupIds.length === 0) continue;
+
+                // Preserve all tokens & mergedFromThreadIds so open visitor browsers stay valid
+                const tokenHashSet = new Set<string>();
+                const mergedIdsSet = new Set<string>();
+                const tokenEntries: VisitorTokenEntry[] = [];
+                const seenEntryHashes = new Set<string>();
+
+                const collectFrom = (d: Record<string, unknown>) => {
+                    if (typeof d.visitorTokenHash === "string" && d.visitorTokenHash) {
+                        tokenHashSet.add(d.visitorTokenHash);
+                    }
+                    if (Array.isArray(d.visitorTokenHashes)) {
+                        for (const h of d.visitorTokenHashes) {
+                            if (typeof h === "string" && h) tokenHashSet.add(h);
+                        }
+                    }
+                    if (Array.isArray(d.visitorTokens)) {
+                        for (const e of d.visitorTokens as VisitorTokenEntry[]) {
+                            if (e && typeof e.hash === "string" && !seenEntryHashes.has(e.hash)) {
+                                seenEntryHashes.add(e.hash);
+                                tokenEntries.push(e);
+                            }
+                        }
+                    }
+                    if (Array.isArray(d.mergedFromThreadIds)) {
+                        for (const id of d.mergedFromThreadIds) {
+                            if (typeof id === "string" && id && id !== primaryId) {
+                                mergedIdsSet.add(id);
+                            }
+                        }
+                    }
+                };
+                collectFrom(primary);
+                for (const dup of dups) {
+                    const dupId = String(dup.threadId || "");
+                    if (dupId && dupId !== primaryId) mergedIdsSet.add(dupId);
+                    collectFrom(dup);
+                }
+
+                // Move all messages into the canonical thread
+                await db.collection(COLLECTIONS.chatMessages).updateMany(
+                    { threadId: { $in: dupIds } },
+                    { $set: { threadId: primaryId } }
+                );
+
+                const [latestMsg, earliestMsg] = await Promise.all([
+                    db
+                        .collection(COLLECTIONS.chatMessages)
+                        .find({ threadId: primaryId })
+                        .sort({ createdAt: -1 })
+                        .limit(1)
+                        .next(),
+                    db
+                        .collection(COLLECTIONS.chatMessages)
+                        .find({ threadId: primaryId })
+                        .sort({ createdAt: 1 })
+                        .limit(1)
+                        .next(),
+                ]);
+
+                const totalUnreadAdmin = group.reduce(
+                    (sum, d) => sum + (typeof d.unreadByAdmin === "number" ? d.unreadByAdmin : 0),
+                    0
+                );
+                const totalUnreadVisitor = group.reduce(
+                    (sum, d) => sum + (typeof d.unreadByVisitor === "number" ? d.unreadByVisitor : 0),
+                    0
+                );
+
+                const latestDate =
+                    latestMsg?.createdAt instanceof Date
+                        ? latestMsg.createdAt
+                        : primary.updatedAt instanceof Date
+                          ? primary.updatedAt
+                          : new Date();
+                const earliestDate =
+                    earliestMsg?.createdAt instanceof Date
+                        ? earliestMsg.createdAt
+                        : primary.createdAt instanceof Date
+                          ? primary.createdAt
+                          : latestDate;
+
+                const lastText = latestMsg
+                    ? messagePreviewText(
+                          String(latestMsg.text || ""),
+                          typeof latestMsg.imageUrl === "string" ? latestMsg.imageUrl : undefined
+                      )
+                    : String(primary.lastMessageText || "");
+                const lastSender =
+                    latestMsg?.sender === "admin"
+                        ? "admin"
+                        : latestMsg?.sender === "visitor"
+                          ? "visitor"
+                          : primary.lastSender === "admin"
+                            ? "admin"
+                            : "visitor";
+
+                await db.collection(COLLECTIONS.chatThreads).updateOne(
+                    { threadId: primaryId },
+                    {
+                        $set: {
+                            email,
+                            status: group.some((d) => d.status === "open") ? "open" : "closed",
+                            starred: group.some((d) => Boolean(d.starred)),
+                            lastMessageText: lastText,
+                            lastSender,
+                            unreadByAdmin: totalUnreadAdmin,
+                            unreadByVisitor: totalUnreadVisitor,
+                            visitorTokenHashes: Array.from(tokenHashSet).slice(-10),
+                            visitorTokens: tokenEntries.slice(-10),
+                            mergedFromThreadIds: Array.from(mergedIdsSet).slice(-20),
+                            createdAt: earliestDate,
+                            updatedAt: latestDate,
+                        },
+                    }
+                );
+
+                // Delete only the empty duplicate shell docs after messages have been moved
+                await db.collection(COLLECTIONS.chatThreads).deleteMany({
+                    threadId: { $in: dupIds },
+                });
+            }
+        } catch (err) {
+            console.error("[live-chat] mergeDuplicateEmailThreads error:", err);
+        } finally {
+            mergeInFlight = null;
+        }
+    })();
+    await mergeInFlight;
 }
 
 export function toThreadDTO(
@@ -110,6 +426,7 @@ export function toThreadDTO(
         updatedAt,
     };
     if (includeMeta) {
+        base.starred = Boolean(doc.starred);
         base.ip = String(doc.ip || "");
         base.ua = String(doc.ua || "");
     }
@@ -117,7 +434,7 @@ export function toThreadDTO(
 }
 
 export function toMessageDTO(doc: Record<string, unknown>): ChatMessageDTO {
-    return {
+    const dto: ChatMessageDTO = {
         id: String(doc._id || ""),
         threadId: String(doc.threadId || ""),
         sender: doc.sender === "admin" ? "admin" : "visitor",
@@ -127,6 +444,12 @@ export function toMessageDTO(doc: Record<string, unknown>): ChatMessageDTO {
                 ? doc.createdAt.toISOString()
                 : String(doc.createdAt || new Date().toISOString()),
     };
+    if (typeof doc.imageUrl === "string" && doc.imageUrl) {
+        dto.imageUrl = doc.imageUrl;
+        if (typeof doc.imageWidth === "number") dto.imageWidth = doc.imageWidth;
+        if (typeof doc.imageHeight === "number") dto.imageHeight = doc.imageHeight;
+    }
+    return dto;
 }
 
 /**

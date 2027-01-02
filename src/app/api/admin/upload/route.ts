@@ -17,6 +17,7 @@ const SLOT_SPECS: Record<string, { w: number; h: number; fit: "cover" | "inside"
     logo: { w: 512, h: 512, fit: "inside" },
     qr: { w: 512, h: 512, fit: "contain" },
     favicon: { w: 128, h: 128, fit: "contain" },
+    chat: { w: 1400, h: 1400, fit: "inside" },
 };
 
 export async function POST(req: NextRequest) {

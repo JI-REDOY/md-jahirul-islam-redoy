@@ -178,9 +178,15 @@ export async function sendLiveChatAlert(params: {
     name: string;
     email: string;
     text: string;
+    imageUrl?: string;
     isNew: boolean;
 }) {
-    const preview = params.text.trim().slice(0, 500);
+    const cleanText = params.text.trim().slice(0, 500);
+    const bodyLine = cleanText
+        ? `“${escapeHtml(cleanText)}”${params.imageUrl ? "\n📷 <i>Photo attached</i>" : ""}`
+        : params.imageUrl
+          ? "📷 <i>Sent a photo</i>"
+          : "<i>(empty)</i>";
     const heading = params.isNew
         ? "💬 <b>New Live Chat Started</b>"
         : "💬 <b>New Live Chat Reply</b>";
@@ -189,7 +195,7 @@ export async function sendLiveChatAlert(params: {
         `👤 <b>${escapeHtml(params.name)}</b>`,
         `📧 <code>${escapeHtml(params.email)}</code>`,
         "",
-        `“${escapeHtml(preview)}”`,
+        bodyLine,
         "",
         `🕒 ${escapeHtml(formatDhakaNowString())} BST`,
         "Open <b>Studio Admin → Live Chat</b> to reply in real time.",

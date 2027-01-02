@@ -3,11 +3,14 @@ import { COLLECTIONS, getDb, isDbConfigured } from "@/lib/db";
 import { getClientMeta } from "@/lib/auth";
 import { sendLiveChatAlert } from "@/lib/telegram";
 import {
+    authorizeVisitorToken,
     checkChatRateLimit,
+    cleanupThreadImages,
     ensureChatIndexes,
+    findThreadByIdOrMerged,
+    messagePreviewText,
     toMessageDTO,
     toThreadDTO,
-    verifyVisitorToken,
     visitorSendSchema,
 } from "@/lib/live-chat";
 
@@ -16,41 +19,60 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
     }
 
-    const threadId = req.nextUrl.searchParams.get("threadId")?.trim() || "";
+    const reqThreadId = req.nextUrl.searchParams.get("threadId")?.trim() || "";
     const afterRaw = req.nextUrl.searchParams.get("after")?.trim() || "";
     const markRead = req.nextUrl.searchParams.get("read") === "1";
     const rawToken = req.headers.get("x-chat-token")?.trim() || "";
 
-    if (!threadId || !rawToken) {
+    if (!reqThreadId || !rawToken) {
         return NextResponse.json({ error: "Missing chat credentials." }, { status: 401 });
     }
 
     await ensureChatIndexes();
     const db = await getDb();
-    const thread = await db.collection(COLLECTIONS.chatThreads).findOne({ threadId });
+    const thread = await findThreadByIdOrMerged(db, reqThreadId);
     if (!thread) {
         return NextResponse.json({ error: "Chat session not found." }, { status: 404 });
     }
 
-    const storedHash = typeof thread.visitorTokenHash === "string" ? thread.visitorTokenHash : "";
-    if (!verifyVisitorToken(rawToken, storedHash)) {
+    const authCheck = authorizeVisitorToken(rawToken, thread);
+    if (!authCheck.ok) {
         return NextResponse.json({ error: "Unauthorized chat session." }, { status: 401 });
     }
 
+    const threadId = String(thread.threadId || reqThreadId);
     const query: Record<string, unknown> = { threadId };
+
+    let minDate: Date | null = authCheck.since ?? null;
     if (afterRaw) {
         const afterDate = new Date(afterRaw);
         if (!Number.isNaN(afterDate.getTime())) {
-            query.createdAt = { $gt: afterDate };
+            minDate = minDate && minDate > afterDate ? minDate : afterDate;
         }
     }
+    if (minDate) {
+        // Use $gte + client ID dedup so two messages arriving in the same millisecond are never dropped
+        query.createdAt = { $gte: minDate };
+    }
 
-    const docs = await db
-        .collection(COLLECTIONS.chatMessages)
-        .find(query)
-        .sort({ createdAt: 1 })
-        .limit(120)
-        .toArray();
+    let docs;
+    if (afterRaw) {
+        docs = await db
+            .collection(COLLECTIONS.chatMessages)
+            .find(query)
+            .sort({ createdAt: 1 })
+            .limit(120)
+            .toArray();
+    } else {
+        // Full reload: always fetch the NEWEST 120 messages and reverse to chronological order
+        docs = await db
+            .collection(COLLECTIONS.chatMessages)
+            .find(query)
+            .sort({ createdAt: -1 })
+            .limit(120)
+            .toArray();
+        docs.reverse();
+    }
 
     if (markRead && (typeof thread.unreadByVisitor === "number" ? thread.unreadByVisitor : 0) > 0) {
         await db
@@ -60,7 +82,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
         ok: true,
-        thread: toThreadDTO(thread as Record<string, unknown>, false),
+        thread: toThreadDTO(thread, false),
         messages: docs.map((d) => toMessageDTO(d as Record<string, unknown>)),
     });
 }
@@ -102,26 +124,32 @@ export async function POST(req: NextRequest) {
         );
     }
 
-    const { threadId, text } = parsed.data;
+    const { threadId: reqThreadId, text, imageUrl, imageWidth, imageHeight } = parsed.data;
     await ensureChatIndexes();
     const db = await getDb();
-    const thread = await db.collection(COLLECTIONS.chatThreads).findOne({ threadId });
+    const thread = await findThreadByIdOrMerged(db, reqThreadId);
     if (!thread) {
         return NextResponse.json({ error: "Chat session not found." }, { status: 404 });
     }
 
-    const storedHash = typeof thread.visitorTokenHash === "string" ? thread.visitorTokenHash : "";
-    if (!verifyVisitorToken(rawToken, storedHash)) {
+    const authCheck = authorizeVisitorToken(rawToken, thread);
+    if (!authCheck.ok) {
         return NextResponse.json({ error: "Unauthorized chat session." }, { status: 401 });
     }
 
+    const threadId = String(thread.threadId || reqThreadId);
     const now = new Date();
-    const msgDoc = {
+    const msgDoc: Record<string, unknown> = {
         threadId,
         sender: "visitor" as const,
-        text,
+        text: text.trim(),
         createdAt: now,
     };
+    if (imageUrl) {
+        msgDoc.imageUrl = imageUrl;
+        if (imageWidth) msgDoc.imageWidth = imageWidth;
+        if (imageHeight) msgDoc.imageHeight = imageHeight;
+    }
 
     const insertRes = await db.collection(COLLECTIONS.chatMessages).insertOne(msgDoc);
     await db.collection(COLLECTIONS.chatThreads).updateOne(
@@ -129,7 +157,7 @@ export async function POST(req: NextRequest) {
         {
             $set: {
                 status: "open",
-                lastMessageText: text.slice(0, 180),
+                lastMessageText: messagePreviewText(text, imageUrl),
                 lastSender: "visitor",
                 unreadByVisitor: 0,
                 updatedAt: now,
@@ -142,11 +170,13 @@ export async function POST(req: NextRequest) {
         name: String(thread.name || "Visitor"),
         email: String(thread.email || ""),
         text,
+        imageUrl,
         isNew: false,
     }).catch(() => {});
 
     return NextResponse.json({
         ok: true,
+        threadId,
         status: "open",
         message: toMessageDTO({ ...msgDoc, _id: insertRes.insertedId }),
     });
@@ -160,24 +190,26 @@ export async function DELETE(req: NextRequest) {
         );
     }
 
-    const threadId = req.nextUrl.searchParams.get("threadId")?.trim() || "";
+    const reqThreadId = req.nextUrl.searchParams.get("threadId")?.trim() || "";
     const rawToken = req.headers.get("x-chat-token")?.trim() || "";
-    if (!threadId || !rawToken) {
+    if (!reqThreadId || !rawToken) {
         return NextResponse.json({ error: "Missing chat credentials." }, { status: 401 });
     }
 
     await ensureChatIndexes();
     const db = await getDb();
-    const thread = await db.collection(COLLECTIONS.chatThreads).findOne({ threadId });
+    const thread = await findThreadByIdOrMerged(db, reqThreadId);
     if (!thread) {
         return NextResponse.json({ ok: true, deleted: false });
     }
 
-    const storedHash = typeof thread.visitorTokenHash === "string" ? thread.visitorTokenHash : "";
-    if (!verifyVisitorToken(rawToken, storedHash)) {
+    const authCheck = authorizeVisitorToken(rawToken, thread);
+    if (!authCheck.ok) {
         return NextResponse.json({ error: "Unauthorized chat session." }, { status: 401 });
     }
 
+    const threadId = String(thread.threadId || reqThreadId);
+    await cleanupThreadImages(db, threadId);
     await Promise.all([
         db.collection(COLLECTIONS.chatMessages).deleteMany({ threadId }),
         db.collection(COLLECTIONS.chatThreads).deleteOne({ threadId }),

@@ -3,6 +3,7 @@ export interface PublicChatThread {
     name: string;
     email: string;
     status: "open" | "closed";
+    starred?: boolean;
     lastMessageText: string;
     lastSender: "visitor" | "admin";
     unreadByAdmin: number;
@@ -18,6 +19,9 @@ export interface ChatMessageDTO {
     threadId: string;
     sender: "visitor" | "admin";
     text: string;
+    imageUrl?: string;
+    imageWidth?: number;
+    imageHeight?: number;
     createdAt: string;
 }
 

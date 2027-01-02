@@ -79,7 +79,7 @@ const Hero = async () => {
             </div>
 
             {/* CENTER SOLAR ECLIPSE HALO STAGE */}
-            <div className="relative flex min-h-0 w-full flex-1 flex-col items-center justify-end pt-1 sm:pt-1.5">
+            <div className="hero-stage-shell relative flex min-h-0 w-full flex-1 flex-col items-center justify-end">
                 <div className="relative flex w-full items-end justify-center">
                     {/* Soft Studio Portrait Halo (full depth in Light, whisper-subtle in Dark) */}
                     <div
