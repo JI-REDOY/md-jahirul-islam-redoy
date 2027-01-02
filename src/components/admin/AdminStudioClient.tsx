@@ -24,6 +24,7 @@ import AdminProjectsTab from "./AdminProjectsTab";
 import AdminCertificatesTab from "./AdminCertificatesTab";
 import AdminIdCardTab from "./AdminIdCardTab";
 import AdminLiveChatTab from "./AdminLiveChatTab";
+import AdminNavToast, { AdminNotice } from "./AdminNavToast";
 import AdminPager from "./AdminPager";
 import AdminChatDock, { ChatImageAttachment, ChatMsg } from "./AdminChatDock";
 import TiltCard3D from "./TiltCard3D";
@@ -410,7 +411,7 @@ export default function AdminStudioClient({
     const [loading, setLoading] = useState(initialAuthenticated);
     const [source, setSource] = useState<"db" | "static">("static");
     const [status, setStatus] = useState<SystemStatus | null>(null);
-    const [notice, setNotice] = useState<{ msg: string; tone: "ok" | "err" } | null>(null);
+    const [notice, setNotice] = useState<AdminNotice | null>(null);
 
     const [siteConfig, setSiteConfig] = useState<SiteConfig | null>(null);
     const [aboutData, setAboutData] = useState<AboutData | null>(null);
@@ -505,10 +506,11 @@ export default function AdminStudioClient({
     }, [chatMessages]);
 
     const notify = useCallback((msg: string, tone: "ok" | "err" = "ok") => {
-        setNotice({ msg, tone });
-        setTimeout(() => {
-            setNotice((curr) => (curr?.msg === msg ? null : curr));
-        }, 4000);
+        setNotice((prev) => ({ id: (prev?.id ?? 0) + 1, msg, tone }));
+    }, []);
+
+    const dismissNotice = useCallback(() => {
+        setNotice(null);
     }, []);
 
     const dirtyFlags = useMemo(
@@ -1722,6 +1724,13 @@ export default function AdminStudioClient({
                             </p>
                         </div>
                     </div>
+
+                    {/* Center Nav Toast Slot (high-contrast pill with progress bar, pauses on hover) */}
+                    <AdminNavToast
+                        notice={notice}
+                        onDismiss={dismissNotice}
+                        variant="desktop"
+                    />
 
                     {/* Right Utility Controls */}
                     <div className="flex shrink-0 items-center gap-2">
@@ -4261,23 +4270,12 @@ export default function AdminStudioClient({
                 </div>
             )}
 
-            {/* Toast Notice */}
-            {notice && (
-                <div
-                    role="status"
-                    className="tab-switch-in fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full border px-5 py-2.5 text-sm font-medium shadow-2xl backdrop-blur-xl"
-                    style={{
-                        borderColor:
-                            notice.tone === "err"
-                                ? "rgba(244,63,94,0.5)"
-                                : "var(--accent)",
-                        backgroundColor: "var(--bg-card-solid)",
-                        color: notice.tone === "err" ? "#fda4af" : "var(--text-primary)",
-                    }}
-                >
-                    {notice.msg}
-                </div>
-            )}
+            {/* Mobile Top-Pinned Toast (stays strictly above mobile chat overlays & never covers composer) */}
+            <AdminNavToast
+                notice={notice}
+                onDismiss={dismissNotice}
+                variant="mobile"
+            />
         </div>
     );
 }
